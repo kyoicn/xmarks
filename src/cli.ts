@@ -9,6 +9,7 @@ import { clusterHeuristic } from './analyze/heuristic';
 import { clusterLLM } from './analyze/llm';
 import { writeDigest } from './output/digest';
 import { writeDashboard } from './output/dashboard';
+import { formatBookmark } from './output/term';
 import { log } from './util/log';
 import type { Bookmark } from './types';
 
@@ -138,11 +139,13 @@ program
 
 program
   .command('list')
-  .description('Print bookmarks from the store(s).')
+  .description('Print bookmarks from the store(s), newest first.')
   .option('--account <handle>', 'only this account (default: all)')
   .option('--new', 'only bookmarks not yet analyzed')
+  .option('--limit <n>', 'show at most this many per account (default 30)', intArg)
+  .option('--all', 'show everything')
   .option('--json', 'output JSON instead of text')
-  .action((opts: { account?: string; new?: boolean; json?: boolean }) => {
+  .action((opts: { account?: string; new?: boolean; limit?: number; all?: boolean; json?: boolean }) => {
     const accounts = resolveAccounts(opts.account);
     const rowsByAccount = accounts.map((ap) => {
       const store = loadStore(ap.store);
@@ -156,13 +159,18 @@ program
       ));
       return;
     }
+    const limit = opts.all ? Infinity : (opts.limit ?? 30);
     for (const { ap, rows } of rowsByAccount) {
-      if (accounts.length > 1) console.log(`— @${ap.handle} —`);
-      for (const b of rows) {
-        const text = b.text.replace(/\s+/g, ' ').slice(0, 100);
-        console.log(`${b.author || '@?'}  ${text}  ${b.url}`);
+      if (accounts.length > 1) console.log(`═══ @${ap.handle} ═══\n`);
+      for (const b of rows.slice(0, limit)) {
+        console.log(formatBookmark(b));
+        console.log();
       }
-      log.info(`${rows.length} bookmark${rows.length === 1 ? '' : 's'}.`);
+      if (rows.length > limit) {
+        log.info(`Showing ${limit} of ${rows.length} — use --all or --limit <n> for more.`);
+      } else {
+        log.info(`${rows.length} bookmark${rows.length === 1 ? '' : 's'}.`);
+      }
     }
   });
 

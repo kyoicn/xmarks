@@ -60,7 +60,7 @@ logged-in account.
 | `xbm capture [--max N] [--since 7d] [--full] [--headful]` | Fetch bookmarks, add new ones to the store. Stops early at already-known bookmarks unless `--full`. Exits with a clear message if the session expired. |
 | `xbm analyze [--llm]` | Cluster + summarize unprocessed bookmarks → digest + dashboard, then mark them analyzed. |
 | `xbm dashboard [--open]` | Rebuild the searchable HTML dashboard from the full store. |
-| `xbm list [--new] [--json]` | Print bookmarks (optionally only unprocessed / as JSON). |
+| `xbm list [--new] [--limit N] [--all] [--json]` | Print bookmarks newest-first: date, author, engagement, topics, links. Defaults to 30 per account. |
 | `xbm stats` | Totals, backlog, top authors and domains. |
 | `xbm accounts` | List logged-in accounts and their store sizes. |
 | `xbm reset [--data] [--yes]` | Restore a clean state: delete everything, one account (`--account`), or data only (`--data` keeps logins). Confirms before deleting. |
