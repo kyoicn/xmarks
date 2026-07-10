@@ -1,12 +1,12 @@
 import fs from 'node:fs';
-import { paths, ensureDirs } from './config';
+import path from 'node:path';
 import type { Bookmark, ParsedTweet, Store } from './types';
 
 export function emptyStore(): Store {
   return { version: 1, updated_at: new Date().toISOString(), bookmarks: {} };
 }
 
-export function loadStore(file: string = paths.store): Store {
+export function loadStore(file: string): Store {
   if (!fs.existsSync(file)) return emptyStore();
   const store = JSON.parse(fs.readFileSync(file, 'utf8')) as Store;
   if (store.version !== 1 || typeof store.bookmarks !== 'object') {
@@ -15,8 +15,8 @@ export function loadStore(file: string = paths.store): Store {
   return store;
 }
 
-export function saveStore(store: Store, file: string = paths.store): void {
-  ensureDirs();
+export function saveStore(store: Store, file: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   store.updated_at = new Date().toISOString();
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(store, null, 2));

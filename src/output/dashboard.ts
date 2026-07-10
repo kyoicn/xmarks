@@ -1,23 +1,22 @@
 import fs from 'node:fs';
-import { paths, ensureDirs } from '../config';
+import path from 'node:path';
 import { getAll } from '../store';
 import type { Store } from '../types';
 
 /** Render the whole store into a self-contained, searchable HTML page. */
-export function renderDashboard(store: Store): string {
+export function renderDashboard(store: Store, handle?: string): string {
   const data = getAll(store);
   // <-escape so no `</script>` in the payload can break out of the tag.
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
-  return TEMPLATE.replace('__DATA__', json).replace(
-    '__UPDATED__',
-    new Date().toISOString().slice(0, 16).replace('T', ' '),
-  );
+  return TEMPLATE.replace('__DATA__', json)
+    .replace('__UPDATED__', new Date().toISOString().slice(0, 16).replace('T', ' '))
+    .replaceAll('__TITLE__', handle ? `xmarks · @${handle}` : 'xmarks');
 }
 
-export function writeDashboard(store: Store): string {
-  ensureDirs();
-  fs.writeFileSync(paths.dashboard, renderDashboard(store));
-  return paths.dashboard;
+export function writeDashboard(store: Store, file: string, handle?: string): string {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, renderDashboard(store, handle));
+  return file;
 }
 
 const TEMPLATE = `<!doctype html>
@@ -25,7 +24,7 @@ const TEMPLATE = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>xmarks — bookmarks</title>
+<title>__TITLE__</title>
 <style>
   :root {
     --bg: #f7f7f8; --card: #ffffff; --text: #17181c; --muted: #6b7280;
@@ -73,7 +72,7 @@ const TEMPLATE = `<!doctype html>
 </head>
 <body>
 <header>
-  <h1>xmarks</h1>
+  <h1>__TITLE__</h1>
   <div class="meta"><span id="count"></span> bookmarks · updated __UPDATED__ UTC</div>
   <div class="controls">
     <input id="q" type="search" placeholder="Search text, authors, links…">

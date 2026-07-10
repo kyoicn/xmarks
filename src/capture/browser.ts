@@ -1,9 +1,12 @@
+import fs from 'node:fs';
 import { chromium, type BrowserContext } from 'playwright';
-import { paths, ensureDirs } from '../config';
 
-export async function launchBrowser(opts: { headless: boolean }): Promise<BrowserContext> {
-  ensureDirs();
-  return chromium.launchPersistentContext(paths.profile, {
+export async function launchBrowser(
+  profileDir: string,
+  opts: { headless: boolean },
+): Promise<BrowserContext> {
+  fs.mkdirSync(profileDir, { recursive: true });
+  return chromium.launchPersistentContext(profileDir, {
     headless: opts.headless,
     viewport: { width: 1280, height: 1600 },
   });

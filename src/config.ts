@@ -9,16 +9,45 @@ const home = process.env.XBM_HOME || path.join(os.homedir(), '.xmarks');
 
 export const paths = {
   home,
-  profile: path.join(home, 'profile'),
-  store: path.join(home, 'store.json'),
-  dashboard: path.join(home, 'index.html'),
-  digests: path.join(home, 'digests'),
+  accounts: path.join(home, 'accounts'),
+  /** Scratch profile used during `xbm login`, before the handle is known. */
+  staging: path.join(home, 'accounts', '.staging'),
 };
 
-export function ensureDirs(): void {
-  for (const p of [paths.home, paths.profile, paths.digests]) {
-    fs.mkdirSync(p, { recursive: true });
-  }
+export interface AccountPaths {
+  handle: string;
+  root: string;
+  profile: string;
+  store: string;
+  dashboard: string;
+  digests: string;
+}
+
+export function normalizeHandle(handle: string): string {
+  return handle.replace(/^@/, '');
+}
+
+export function accountPaths(handle: string): AccountPaths {
+  const h = normalizeHandle(handle);
+  if (!/^[A-Za-z0-9_]{1,15}$/.test(h)) throw new Error(`Invalid X handle: ${handle}`);
+  const root = path.join(paths.accounts, h);
+  return {
+    handle: h,
+    root,
+    profile: path.join(root, 'profile'),
+    store: path.join(root, 'store.json'),
+    dashboard: path.join(root, 'index.html'),
+    digests: path.join(root, 'digests'),
+  };
+}
+
+export function listAccounts(): AccountPaths[] {
+  if (!fs.existsSync(paths.accounts)) return [];
+  return fs
+    .readdirSync(paths.accounts, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+    .map((e) => accountPaths(e.name))
+    .filter((ap) => fs.existsSync(ap.profile) || fs.existsSync(ap.store));
 }
 
 export const BOOKMARKS_URL = 'https://x.com/i/bookmarks';

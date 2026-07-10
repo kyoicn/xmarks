@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
-import { Command } from 'commander';
-import { paths } from './config';
+import fs from 'node:fs';
+import { Command, InvalidArgumentError } from 'commander';
+import { accountPaths, listAccounts, type AccountPaths } from './config';
 import { loadStore, saveStore, upsert, getNew, getAll, markAnalyzed } from './store';
-import { runLogin, runCapture, NotLoggedInError } from './capture/capture';
+import { runLogin, runCapture, parseSince, NotLoggedInError } from './capture/capture';
 import { clusterHeuristic } from './analyze/heuristic';
 import { clusterLLM } from './analyze/llm';
 import { writeDigest } from './output/digest';
@@ -15,105 +16,187 @@ const program = new Command();
 program
   .name('xbm')
   .description('Capture, organize, and summarize your X (Twitter) bookmarks — no paid API.')
-  .version('0.1.0');
+  .version('0.2.0');
+
+const intArg = (v: string): number => {
+  const n = parseInt(v, 10);
+  if (Number.isNaN(n) || n <= 0) throw new InvalidArgumentError('expected a positive integer');
+  return n;
+};
+
+const sinceArg = (v: string): Date => {
+  try {
+    return parseSince(v);
+  } catch (err) {
+    throw new InvalidArgumentError((err as Error).message);
+  }
+};
+
+/** Resolve which accounts a command applies to (all by default). */
+function resolveAccounts(flag?: string): AccountPaths[] {
+  if (flag) {
+    const ap = accountPaths(flag);
+    if (!fs.existsSync(ap.profile) && !fs.existsSync(ap.store)) {
+      throw new Error(`No account "@${ap.handle}" found. Run \`xbm login\` first.`);
+    }
+    return [ap];
+  }
+  const all = listAccounts();
+  if (all.length === 0) throw new Error('No accounts yet. Run `xbm login` first.');
+  return all;
+}
+
+const tag = (ap: AccountPaths, multi: boolean) => (multi ? `[@${ap.handle}] ` : '');
 
 program
   .command('login')
-  .description('Open a browser window to log in to X once; the session persists.')
-  .action(async () => {
-    await runLogin();
+  .description('Open a browser window to log in to X; the session is filed per handle.')
+  .option('--account <handle>', 'refresh an existing account session, or name the handle if auto-detection fails')
+  .action(async (opts: { account?: string }) => {
+    await runLogin(opts.account);
   });
 
 program
   .command('capture')
-  .description('Fetch bookmarks with the saved session and add new ones to the store.')
-  .option('--max <n>', 'stop after roughly this many bookmarks', (v) => parseInt(v, 10))
+  .description('Fetch bookmarks with the saved session(s) and add new ones to each store.')
+  .option('--account <handle>', 'only this account (default: all logged-in accounts)')
+  .option('--max <n>', 'stop after roughly this many bookmarks', intArg)
+  .option('--since <when>', 'only tweets created after this (7d, 24h, 2026-06-01 — see README caveat)', sinceArg)
+  .option('--full', 'rescan the whole list instead of stopping at known bookmarks')
   .option('--headful', 'show the browser window (useful for debugging)')
-  .action(async (opts: { max?: number; headful?: boolean }) => {
-    try {
-      const tweets = await runCapture(opts);
-      const store = loadStore();
-      const added = upsert(store, tweets);
-      saveStore(store);
-      const total = Object.keys(store.bookmarks).length;
-      log.ok(`Captured ${added} new bookmark${added === 1 ? '' : 's'} (${total} total, ${getNew(store).length} awaiting analysis).`);
-    } catch (err) {
-      if (err instanceof NotLoggedInError) {
-        log.error(err.message);
-        process.exitCode = 1;
-        return;
+  .action(async (opts: { account?: string; max?: number; since?: Date; full?: boolean; headful?: boolean }) => {
+    const accounts = resolveAccounts(opts.account);
+    const multi = accounts.length > 1;
+    for (const ap of accounts) {
+      const t = tag(ap, multi);
+      try {
+        const store = loadStore(ap.store);
+        const knownIds = new Set(Object.keys(store.bookmarks));
+        const tweets = await runCapture(ap, { ...opts, knownIds });
+        const added = upsert(store, tweets);
+        saveStore(store, ap.store);
+        const total = Object.keys(store.bookmarks).length;
+        log.ok(`${t}Captured ${added} new bookmark${added === 1 ? '' : 's'} (${total} total, ${getNew(store).length} awaiting analysis).`);
+      } catch (err) {
+        if (err instanceof NotLoggedInError) {
+          log.error(`${t}${err.message}`);
+          process.exitCode = 1;
+        } else {
+          throw err;
+        }
       }
-      throw err;
     }
   });
 
 program
   .command('analyze')
   .description('Cluster and summarize unprocessed bookmarks into a digest + dashboard.')
+  .option('--account <handle>', 'only this account (default: all)')
   .option('--llm', 'use Claude for topic clustering (needs ANTHROPIC_API_KEY)')
-  .action(async (opts: { llm?: boolean }) => {
-    const store = loadStore();
-    const fresh = getNew(store);
-    if (fresh.length === 0) {
-      log.info('No new bookmarks to analyze. Run `xbm capture` first.');
-      return;
+  .action(async (opts: { account?: string; llm?: boolean }) => {
+    const accounts = resolveAccounts(opts.account);
+    const multi = accounts.length > 1;
+    for (const ap of accounts) {
+      const t = tag(ap, multi);
+      const store = loadStore(ap.store);
+      const fresh = getNew(store);
+      if (fresh.length === 0) {
+        log.info(`${t}No new bookmarks to analyze. Run \`xbm capture\` first.`);
+        continue;
+      }
+      log.info(`${t}Analyzing ${fresh.length} new bookmark${fresh.length === 1 ? '' : 's'}…`);
+      const clusters = opts.llm ? await clusterLLM(fresh) : clusterHeuristic(fresh);
+
+      const byId = new Map(fresh.map((b) => [b.id, b]));
+      const digest = writeDigest(clusters, byId, ap.digests);
+
+      const topicsById = new Map<string, string>();
+      for (const c of clusters) for (const id of c.tweet_ids) topicsById.set(id, c.topic);
+      markAnalyzed(store, topicsById);
+      saveStore(store, ap.store);
+
+      const dashboard = writeDashboard(store, ap.dashboard, ap.handle);
+      log.ok(`${t}Digest:    ${digest}`);
+      log.ok(`${t}Dashboard: ${dashboard}`);
     }
-    log.info(`Analyzing ${fresh.length} new bookmark${fresh.length === 1 ? '' : 's'}…`);
-    const clusters = opts.llm ? await clusterLLM(fresh) : clusterHeuristic(fresh);
-
-    const byId = new Map(fresh.map((b) => [b.id, b]));
-    const digest = writeDigest(clusters, byId);
-
-    const topicsById = new Map<string, string>();
-    for (const c of clusters) for (const id of c.tweet_ids) topicsById.set(id, c.topic);
-    markAnalyzed(store, topicsById);
-    saveStore(store);
-
-    const dashboard = writeDashboard(store);
-    log.ok(`Digest:    ${digest}`);
-    log.ok(`Dashboard: ${dashboard}`);
   });
 
 program
   .command('dashboard')
-  .description('Rebuild the HTML dashboard from the full store.')
-  .option('--open', 'open it in your default browser')
-  .action((opts: { open?: boolean }) => {
-    const file = writeDashboard(loadStore());
-    log.ok(`Dashboard written to ${file}`);
-    if (opts.open) openInBrowser(file);
+  .description('Rebuild the HTML dashboard(s) from the full store.')
+  .option('--account <handle>', 'only this account (default: all)')
+  .option('--open', 'open in your default browser')
+  .action((opts: { account?: string; open?: boolean }) => {
+    const accounts = resolveAccounts(opts.account);
+    for (const ap of accounts) {
+      const file = writeDashboard(loadStore(ap.store), ap.dashboard, ap.handle);
+      log.ok(`${tag(ap, accounts.length > 1)}Dashboard written to ${file}`);
+      if (opts.open) openInBrowser(file);
+    }
   });
 
 program
   .command('list')
-  .description('Print bookmarks from the store.')
+  .description('Print bookmarks from the store(s).')
+  .option('--account <handle>', 'only this account (default: all)')
   .option('--new', 'only bookmarks not yet analyzed')
   .option('--json', 'output JSON instead of text')
-  .action((opts: { new?: boolean; json?: boolean }) => {
-    const store = loadStore();
-    const rows = opts.new ? getNew(store) : getAll(store);
+  .action((opts: { account?: string; new?: boolean; json?: boolean }) => {
+    const accounts = resolveAccounts(opts.account);
+    const rowsByAccount = accounts.map((ap) => {
+      const store = loadStore(ap.store);
+      return { ap, rows: opts.new ? getNew(store) : getAll(store) };
+    });
     if (opts.json) {
-      console.log(JSON.stringify(rows, null, 2));
+      console.log(JSON.stringify(
+        Object.fromEntries(rowsByAccount.map(({ ap, rows }) => [ap.handle, rows])),
+        null,
+        2,
+      ));
       return;
     }
-    for (const b of rows) {
-      const text = b.text.replace(/\s+/g, ' ').slice(0, 100);
-      console.log(`${b.author || '@?'}  ${text}  ${b.url}`);
+    for (const { ap, rows } of rowsByAccount) {
+      if (accounts.length > 1) console.log(`— @${ap.handle} —`);
+      for (const b of rows) {
+        const text = b.text.replace(/\s+/g, ' ').slice(0, 100);
+        console.log(`${b.author || '@?'}  ${text}  ${b.url}`);
+      }
+      log.info(`${rows.length} bookmark${rows.length === 1 ? '' : 's'}.`);
     }
-    log.info(`${rows.length} bookmark${rows.length === 1 ? '' : 's'}.`);
   });
 
 program
   .command('stats')
   .description('Show store statistics.')
+  .option('--account <handle>', 'only this account (default: all)')
+  .action((opts: { account?: string }) => {
+    const accounts = resolveAccounts(opts.account);
+    for (const ap of accounts) {
+      const store = loadStore(ap.store);
+      const all = getAll(store);
+      if (accounts.length > 1) console.log(`— @${ap.handle} —`);
+      console.log(`Store:            ${ap.store}`);
+      console.log(`Total bookmarks:  ${all.length}`);
+      console.log(`Awaiting analyze: ${getNew(store).length}`);
+      console.log(`Top authors:      ${top(all, (b) => (b.author ? [b.author] : []))}`);
+      console.log(`Top domains:      ${top(all, (b) => b.links.map(domainOf).filter((d): d is string => Boolean(d)))}`);
+    }
+  });
+
+program
+  .command('accounts')
+  .description('List logged-in X accounts and their store sizes.')
   .action(() => {
-    const store = loadStore();
-    const all = getAll(store);
-    console.log(`Store:            ${paths.store}`);
-    console.log(`Total bookmarks:  ${all.length}`);
-    console.log(`Awaiting analyze: ${getNew(store).length}`);
-    console.log(`Top authors:      ${top(all, (b) => (b.author ? [b.author] : []))}`);
-    console.log(`Top domains:      ${top(all, (b) => b.links.map(domainOf).filter((d): d is string => Boolean(d)))}`);
+    const all = listAccounts();
+    if (all.length === 0) {
+      log.info('No accounts yet. Run `xbm login` first.');
+      return;
+    }
+    for (const ap of all) {
+      const store = loadStore(ap.store);
+      const total = Object.keys(store.bookmarks).length;
+      console.log(`@${ap.handle}  ${total} bookmarks, ${getNew(store).length} awaiting analysis  (${ap.root})`);
+    }
   });
 
 function top(rows: Bookmark[], pick: (b: Bookmark) => string[]): string {

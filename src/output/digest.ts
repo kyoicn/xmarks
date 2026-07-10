@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { paths, ensureDirs } from '../config';
 import type { Bookmark, Cluster } from '../types';
 
 function line(b: Bookmark): string {
@@ -10,12 +9,16 @@ function line(b: Bookmark): string {
   return `- [${who}](${b.url}) — ${excerpt}`;
 }
 
-/** Write (or append to) today's digest. Returns the digest file path. */
-export function writeDigest(clusters: Cluster[], byId: Map<string, Bookmark>): string {
-  ensureDirs();
+/** Write (or append to) today's digest in digestsDir. Returns the file path. */
+export function writeDigest(
+  clusters: Cluster[],
+  byId: Map<string, Bookmark>,
+  digestsDir: string,
+): string {
+  fs.mkdirSync(digestsDir, { recursive: true });
   const now = new Date();
   const date = now.toISOString().slice(0, 10);
-  const file = path.join(paths.digests, `${date}.md`);
+  const file = path.join(digestsDir, `${date}.md`);
   const total = clusters.reduce((n, c) => n + c.tweet_ids.length, 0);
 
   const sections = clusters

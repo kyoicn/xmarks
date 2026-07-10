@@ -14,11 +14,16 @@ like, run `xbm analyze` (or ask your favorite AI assistant to read
 ## How it works
 
 - `xbm login` opens a real browser window once. You log in to X normally
-  (2FA included). The session persists in a private browser profile on disk —
-  no cookies to paste, no tokens to manage.
+  (2FA included). The tool detects which handle you signed in as and files the
+  session under `accounts/<handle>/` — no cookies to paste, no tokens to
+  manage. Log in again with a different account to add it; every command runs
+  across all accounts by default (`--account <handle>` narrows it).
 - `xbm capture` opens the bookmarks page headlessly, intercepts X's own
-  internal GraphQL responses while auto-scrolling to the end, and appends only
-  **new** tweets (deduped by id) to `store.json`.
+  internal GraphQL responses while auto-scrolling, and appends only **new**
+  tweets (deduped by id) to that account's `store.json`. After the first full
+  pull it stops as soon as it reaches bookmarks it already has, so scheduled
+  runs take seconds (`--full` forces a complete rescan). Transient X rate
+  limits are waited out instead of being mistaken for the end of the list.
 - `xbm analyze` clusters the not-yet-processed bookmarks, writes
   `digests/YYYY-MM-DD.md`, updates the dashboard, and marks them processed so
   they never show up again.
@@ -46,14 +51,31 @@ can type `xbm capture` instead of `node dist/cli.js capture`.
 
 ## Commands
 
+All multi-bookmark commands accept `--account <handle>` and default to every
+logged-in account.
+
 | Command | What it does |
 |---|---|
-| `xbm login` | One-time interactive X login; session persists in the profile dir. |
-| `xbm capture [--max N] [--headful]` | Fetch bookmarks, add new ones to the store. Exits with a clear message if the session expired. |
+| `xbm login [--account <handle>]` | Interactive X login; session filed under `accounts/<handle>/`. Run once per account. |
+| `xbm capture [--max N] [--since 7d] [--full] [--headful]` | Fetch bookmarks, add new ones to the store. Stops early at already-known bookmarks unless `--full`. Exits with a clear message if the session expired. |
 | `xbm analyze [--llm]` | Cluster + summarize unprocessed bookmarks → digest + dashboard, then mark them analyzed. |
 | `xbm dashboard [--open]` | Rebuild the searchable HTML dashboard from the full store. |
 | `xbm list [--new] [--json]` | Print bookmarks (optionally only unprocessed / as JSON). |
 | `xbm stats` | Totals, backlog, top authors and domains. |
+| `xbm accounts` | List logged-in accounts and their store sizes. |
+
+### Capture bounds
+
+- **Stop-on-known (default).** Bookmarks are served newest-bookmarked-first,
+  so once the capture hits two pages' worth of ids it already has, everything
+  deeper is guaranteed captured and it stops. Do one complete first pull
+  (just let `xbm capture` run to the end), then scheduled runs are fast.
+- **`--since 7d | 24h | 2w | 2026-06-01`** keeps only tweets *created* after
+  the cutoff. Caveat: X doesn't expose *when you bookmarked* a tweet, only
+  when it was written — so `--since 7d` will skip an old tweet you bookmarked
+  yesterday. Prefer stop-on-known for incremental runs; use `--since` when you
+  genuinely only care about recent tweets.
+- **`--max N`** caps the number of bookmarks fetched in one run.
 
 ## AI-powered analysis (optional)
 
@@ -100,10 +122,12 @@ you're back.
 
 ```
 ~/.xmarks/               # XBM_HOME
-├── profile/             # persistent browser profile (your X session)
-├── store.json           # all bookmarks, deduped by tweet id
-├── digests/YYYY-MM-DD.md
-└── index.html           # the dashboard
+└── accounts/
+    └── <handle>/        # one folder per X account, named after its handle
+        ├── profile/     # persistent browser profile (that account's session)
+        ├── store.json   # all bookmarks, deduped by tweet id
+        ├── digests/YYYY-MM-DD.md
+        └── index.html   # the dashboard
 ```
 
 `store.json` schema per bookmark: `id`, `text`, `author`, `author_name`,
@@ -131,8 +155,8 @@ pnpm test                # parser + store unit tests
 pnpm build
 ```
 
-Future ideas: thread reconstruction, media download, full-text search index,
-multi-account support. PRs welcome.
+Future ideas: thread reconstruction, media download, full-text search index.
+PRs welcome.
 
 ## License
 

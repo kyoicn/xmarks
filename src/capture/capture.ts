@@ -1,7 +1,8 @@
+import fs from 'node:fs';
 import type { Page } from 'playwright';
 import { launchBrowser } from './browser';
 import { parseGraphql } from './parse';
-import { BOOKMARKS_URL } from '../config';
+import { accountPaths, paths, BOOKMARKS_URL, type AccountPaths } from '../config';
 import { log } from '../util/log';
 import type { ParsedTweet } from '../types';
 
@@ -15,22 +16,88 @@ export class NotLoggedInError extends Error {
 const LOGIN_URL_RE = /\/login|\/i\/flow\/login/;
 const isBookmarksResponse = (url: string) => /\/graphql\/[^/]+\/Bookmarks/i.test(url);
 
-function collectResponses(page: Page, sink: unknown[]): void {
-  page.on('response', (res) => {
-    if (!isBookmarksResponse(res.url())) return;
-    res
-      .json()
-      .then((body) => sink.push(body))
-      .catch(() => {});
-  });
+/**
+ * Bookmarks arrive newest-bookmarked-first, so a long run of consecutive
+ * already-known ids means everything deeper is known too. Two pages' worth
+ * gives margin against X occasionally reordering the head of the list.
+ */
+export const KNOWN_STREAK_STOP = 40;
+/** With --since, stop after a page's worth of tweets older than the cutoff. */
+export const SINCE_STREAK_STOP = 20;
+const STABLE_ROUNDS_STOP = 5;
+const RATE_LIMIT_WAIT_MS = 60_000;
+const RATE_LIMIT_MAX_WAITS = 10;
+
+export interface CaptureOptions {
+  max?: number;
+  headful?: boolean;
+  /** Rescan the entire list, ignoring the stop-on-known shortcut. */
+  full?: boolean;
+  /** Only keep tweets created after this instant (see README caveat). */
+  since?: Date;
+  /** Ids already in the store — enables the stop-on-known shortcut. */
+  knownIds?: Set<string>;
+}
+
+export type StopReason = 'max' | 'known' | 'since' | 'end';
+
+/** Decides when a capture can stop early. Pure logic, unit-tested. */
+export class StopTracker {
+  private knownStreak = 0;
+  private sinceStreak = 0;
+  reason: Exclude<StopReason, 'end'> | null = null;
+
+  constructor(private readonly opts: Pick<CaptureOptions, 'max' | 'full' | 'since' | 'knownIds'>) {}
+
+  /** Feed tweets in arrival order (newest-bookmarked first). */
+  add(t: ParsedTweet, totalSeen: number): void {
+    if (this.reason) return;
+    this.knownStreak = this.opts.knownIds?.has(t.id) ? this.knownStreak + 1 : 0;
+    const isOld =
+      this.opts.since !== undefined &&
+      t.created_at !== '' &&
+      new Date(t.created_at) < this.opts.since;
+    this.sinceStreak = isOld ? this.sinceStreak + 1 : 0;
+
+    if (this.opts.max !== undefined && totalSeen >= this.opts.max) this.reason = 'max';
+    else if (!this.opts.full && this.knownStreak >= KNOWN_STREAK_STOP) this.reason = 'known';
+    else if (this.opts.since !== undefined && this.sinceStreak >= SINCE_STREAK_STOP) this.reason = 'since';
+  }
+}
+
+/** Parse a --since value: relative (7d, 24h, 2w, 1m) or an absolute date. */
+export function parseSince(value: string): Date {
+  const rel = value.match(/^(\d+)\s*([hdwm])$/i);
+  if (rel) {
+    const ms = { h: 3_600_000, d: 86_400_000, w: 604_800_000, m: 2_592_000_000 }[
+      rel[2].toLowerCase() as 'h' | 'd' | 'w' | 'm'
+    ];
+    return new Date(Date.now() - Number(rel[1]) * ms);
+  }
+  const abs = new Date(value);
+  if (Number.isNaN(abs.getTime())) {
+    throw new Error(`Invalid --since value "${value}" (try 7d, 24h, or 2026-06-01)`);
+  }
+  return abs;
 }
 
 /**
- * Open a visible browser window on the bookmarks page and wait for the user
- * to complete a normal X login. The session persists in the profile dir.
+ * Open a visible browser window, let the user log in to X normally, detect
+ * which handle they logged in as, and file the session under
+ * accounts/<handle>/profile. Returns the handle.
  */
-export async function runLogin(): Promise<void> {
-  const ctx = await launchBrowser({ headless: false });
+export async function runLogin(accountHint?: string): Promise<string> {
+  const hinted = accountHint ? accountPaths(accountHint) : null;
+  const useExisting = hinted !== null && fs.existsSync(hinted.profile);
+  let profileDir: string;
+  if (useExisting) {
+    profileDir = hinted.profile;
+  } else {
+    fs.rmSync(paths.staging, { recursive: true, force: true });
+    profileDir = paths.staging;
+  }
+
+  const ctx = await launchBrowser(profileDir, { headless: false });
   const page = await ctx.newPage();
   await page.goto(BOOKMARKS_URL, { waitUntil: 'domcontentloaded' });
   log.info('Log in to X in the browser window (2FA is fine).');
@@ -38,21 +105,66 @@ export async function runLogin(): Promise<void> {
   await page.waitForResponse((res) => isBookmarksResponse(res.url()) && res.ok(), {
     timeout: 10 * 60 * 1000,
   });
-  log.ok('Login detected — session saved. You can close this terminal.');
+  const handle = (await detectHandle(page)) ?? hinted?.handle ?? null;
   await ctx.close();
+
+  if (!handle) {
+    fs.rmSync(paths.staging, { recursive: true, force: true });
+    throw new Error(
+      'Could not detect which account you logged in as — rerun with `xbm login --account <handle>`.',
+    );
+  }
+
+  const dest = accountPaths(handle);
+  fs.mkdirSync(dest.digests, { recursive: true });
+  if (profileDir !== dest.profile) {
+    if (useExisting && hinted) {
+      log.warn(`You logged in as @${handle}, not @${hinted.handle} — filing the session under @${handle}.`);
+    }
+    fs.rmSync(dest.profile, { recursive: true, force: true });
+    fs.renameSync(profileDir, dest.profile);
+  }
+  log.ok(`Session saved for @${handle} (${dest.root}).`);
+  return handle;
+}
+
+async function detectHandle(page: Page): Promise<string | null> {
+  try {
+    const href = await page
+      .locator('a[data-testid="AppTabBar_Profile_Link"]')
+      .first()
+      .getAttribute('href', { timeout: 15_000 });
+    const m = href?.match(/^\/([A-Za-z0-9_]{1,15})$/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Load the bookmarks page with the saved session, intercept the internal
- * GraphQL Bookmarks responses, and auto-scroll until no new tweets appear
- * (or `max` is reached). Returns every tweet seen.
+ * Load the bookmarks page with a saved session, intercept the internal
+ * GraphQL Bookmarks responses, and auto-scroll until done. "Done" means:
+ * the stop tracker fired (--max reached, known territory hit, --since
+ * cutoff passed), or the feed genuinely ended. Transient X rate limits are
+ * waited out rather than mistaken for the end of the list.
  */
-export async function runCapture(opts: { max?: number; headful?: boolean }): Promise<ParsedTweet[]> {
-  const ctx = await launchBrowser({ headless: !opts.headful });
+export async function runCapture(account: AccountPaths, opts: CaptureOptions): Promise<ParsedTweet[]> {
+  const ctx = await launchBrowser(account.profile, { headless: !opts.headful });
   try {
     const page = await ctx.newPage();
     const buffers: unknown[] = [];
-    collectResponses(page, buffers);
+    let rateLimited = false;
+    page.on('response', (res) => {
+      if (!isBookmarksResponse(res.url())) return;
+      if (res.status() === 429) {
+        rateLimited = true;
+        return;
+      }
+      res
+        .json()
+        .then((body) => buffers.push(body))
+        .catch(() => {});
+    });
 
     await page.goto(BOOKMARKS_URL, { waitUntil: 'domcontentloaded' });
     // Give the first Bookmarks request time to fire (or the login redirect to land).
@@ -60,10 +172,13 @@ export async function runCapture(opts: { max?: number; headful?: boolean }): Pro
     if (LOGIN_URL_RE.test(page.url())) throw new NotLoggedInError();
 
     const seen = new Map<string, ParsedTweet>();
+    const tracker = new StopTracker(opts);
     const drain = () => {
       for (const body of buffers.splice(0)) {
         for (const t of parseGraphql(body)) {
-          if (!seen.has(t.id)) seen.set(t.id, t);
+          if (seen.has(t.id)) continue;
+          seen.set(t.id, t);
+          tracker.add(t, seen.size);
         }
       }
     };
@@ -75,17 +190,46 @@ export async function runCapture(opts: { max?: number; headful?: boolean }): Pro
     }
 
     let stableRounds = 0;
-    while (stableRounds < 5) {
-      if (opts.max && seen.size >= opts.max) break;
+    let rateLimitWaits = 0;
+    let reason: StopReason = 'end';
+    while (true) {
+      if (tracker.reason) {
+        reason = tracker.reason;
+        break;
+      }
+      if (stableRounds >= STABLE_ROUNDS_STOP) break;
+
       const before = seen.size;
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForTimeout(2500);
       drain();
-      stableRounds = seen.size === before ? stableRounds + 1 : 0;
+
+      if (seen.size > before) {
+        stableRounds = 0;
+      } else if (rateLimited && rateLimitWaits < RATE_LIMIT_MAX_WAITS) {
+        rateLimitWaits++;
+        rateLimited = false;
+        log.warn(`X rate limit hit — waiting 60s before resuming (${rateLimitWaits}/${RATE_LIMIT_MAX_WAITS})…`);
+        await page.waitForTimeout(RATE_LIMIT_WAIT_MS);
+        stableRounds = 0;
+      } else {
+        stableRounds++;
+      }
     }
 
-    log.info(`Scrolled to the end — ${seen.size} bookmarks seen.`);
-    return [...seen.values()];
+    const all = [...seen.values()];
+    const result = opts.since
+      ? all.filter((t) => !t.created_at || new Date(t.created_at) >= opts.since!)
+      : all;
+
+    const why: Record<StopReason, string> = {
+      known: 'reached already-captured bookmarks',
+      since: 'reached the --since cutoff',
+      max: 'reached --max',
+      end: 'reached the end of the list',
+    };
+    log.info(`Stopped (${why[reason]}) — ${result.length} bookmark${result.length === 1 ? '' : 's'} in range.`);
+    return result;
   } finally {
     await ctx.close();
   }
