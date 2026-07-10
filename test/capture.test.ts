@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   StopTracker,
   parseSince,
+  trimToMax,
   KNOWN_STREAK_STOP,
   SINCE_STREAK_STOP,
 } from '../src/capture/capture';
@@ -81,6 +82,20 @@ describe('StopTracker', () => {
     expect(tracker.reason).toBeNull(); // only 1 new so far
     feed(tracker, [tweet('n2')]);
     expect(tracker.reason).toBe('max'); // second new one hits the cap
+  });
+});
+
+describe('trimToMax', () => {
+  it('caps new tweets exactly at max, letting known ones pass through', () => {
+    const known = new Set(['k1', 'k2']);
+    const input = ['k1', 'n1', 'n2', 'k2', 'n3', 'n4'].map((id) => tweet(id));
+    const out = trimToMax(input, 2, known);
+    expect(out.map((t) => t.id)).toEqual(['k1', 'n1', 'n2', 'k2']);
+  });
+
+  it('is a no-op without max', () => {
+    const input = ['a', 'b'].map((id) => tweet(id));
+    expect(trimToMax(input, undefined)).toEqual(input);
   });
 });
 

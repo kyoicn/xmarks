@@ -69,6 +69,22 @@ export class StopTracker {
   }
 }
 
+/**
+ * Enforce --max exactly: keep at most `max` new tweets (known ones pass
+ * through — they're deduped by the store anyway). Pages arrive in ~20-tweet
+ * batches, so the scroll loop overshoots; the overflow is dropped here and
+ * picked up again by the next run.
+ */
+export function trimToMax(
+  tweets: ParsedTweet[],
+  max: number | undefined,
+  knownIds?: Set<string>,
+): ParsedTweet[] {
+  if (max === undefined) return tweets;
+  let kept = 0;
+  return tweets.filter((t) => (knownIds?.has(t.id) ? true : ++kept <= max));
+}
+
 /** Parse a --since value: relative (7d, 24h, 2w, 1m) or an absolute date. */
 export function parseSince(value: string): Date {
   const rel = value.match(/^(\d+)\s*([hdwm])$/i);
@@ -222,9 +238,10 @@ export async function runCapture(account: AccountPaths, opts: CaptureOptions): P
     }
 
     const all = [...seen.values()];
-    const result = opts.since
+    let result = opts.since
       ? all.filter((t) => !t.created_at || new Date(t.created_at) >= opts.since!)
       : all;
+    result = trimToMax(result, opts.max, opts.knownIds);
 
     const why: Record<StopReason, string> = {
       known: 'reached already-captured bookmarks',
@@ -232,7 +249,7 @@ export async function runCapture(account: AccountPaths, opts: CaptureOptions): P
       max: 'reached --max new bookmarks',
       end: 'reached the end of the list',
     };
-    log.info(`Stopped (${why[reason]}) — ${result.length} bookmark${result.length === 1 ? '' : 's'} in range.`);
+    log.info(`Stopped: ${why[reason]} (scanned ${seen.size}).`);
     return result;
   } finally {
     await ctx.close();

@@ -62,7 +62,7 @@ program
   .command('capture')
   .description('Fetch bookmarks with the saved session(s) and add new ones to each store.')
   .option('--account <handle>', 'only this account (default: all logged-in accounts)')
-  .option('--max <n>', 'stop after roughly this many NEW bookmarks (already-captured ones are skipped, not counted)', intArg)
+  .option('--max <n>', 'capture at most this many NEW bookmarks (already-captured ones are skipped, not counted)', intArg)
   .option('--since <when>', 'only tweets created after this (7d, 24h, 2026-06-01 — see README caveat)', sinceArg)
   .option('--full', 'rescan the whole list instead of stopping at known bookmarks')
   .option('--headful', 'show the browser window (useful for debugging)')
@@ -74,11 +74,23 @@ program
       try {
         const store = loadStore(ap.store);
         const knownIds = new Set(Object.keys(store.bookmarks));
+        const started = Date.now();
         const tweets = await runCapture(ap, { ...opts, knownIds });
+        const fresh = tweets.filter((tw) => !knownIds.has(tw.id));
         const added = upsert(store, tweets);
         saveStore(store, ap.store);
         const total = Object.keys(store.bookmarks).length;
-        log.ok(`${t}Captured ${added} new bookmark${added === 1 ? '' : 's'} (${total} total, ${getNew(store).length} awaiting analysis).`);
+        const secs = Math.round((Date.now() - started) / 1000);
+        log.ok(`${t}Captured ${added} new bookmark${added === 1 ? '' : 's'} in ${secs}s (${total} total, ${getNew(store).length} awaiting analysis).`);
+        const dates = fresh.map((tw) => tw.created_at).filter(Boolean).sort();
+        if (dates.length > 0) {
+          const fmt = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
+          console.log(
+            dates.length === 1
+              ? `   new bookmark's tweet date: ${fmt(dates[0])}`
+              : `   new bookmarks' tweet dates: ${fmt(dates[0])} → ${fmt(dates[dates.length - 1])}`,
+          );
+        }
       } catch (err) {
         if (err instanceof NotLoggedInError) {
           log.error(`${t}${err.message}`);
