@@ -16,9 +16,9 @@ import type { Bookmark } from './types';
 const program = new Command();
 
 program
-  .name('xbm')
+  .name('xmarks')
   .description('Capture, organize, and summarize your X (Twitter) bookmarks — no paid API.')
-  .version('0.5.0');
+  .version('0.6.0');
 
 const intArg = (v: string): number => {
   const n = parseInt(v, 10);
@@ -39,12 +39,12 @@ function resolveAccounts(flag?: string): AccountPaths[] {
   if (flag) {
     const ap = accountPaths(flag);
     if (!fs.existsSync(ap.profile) && !fs.existsSync(ap.store)) {
-      throw new Error(`No account "@${ap.handle}" found. Run \`xbm login\` first.`);
+      throw new Error(`No account "@${ap.handle}" found. Run \`xmarks login\` first.`);
     }
     return [ap];
   }
   const all = listAccounts();
-  if (all.length === 0) throw new Error('No accounts yet. Run `xbm login` first.');
+  if (all.length === 0) throw new Error('No accounts yet. Run `xmarks login` first.');
   return all;
 }
 
@@ -115,7 +115,7 @@ program
       const store = loadStore(ap.store);
       const fresh = getNew(store);
       if (fresh.length === 0) {
-        log.info(`${t}No new bookmarks to analyze. Run \`xbm capture\` first.`);
+        log.info(`${t}No new bookmarks to analyze. Run \`xmarks capture\` first.`);
         continue;
       }
       log.info(`${t}Analyzing ${fresh.length} new bookmark${fresh.length === 1 ? '' : 's'}…`);
@@ -210,7 +210,7 @@ program
   .action(() => {
     const all = listAccounts();
     if (all.length === 0) {
-      log.info('No accounts yet. Run `xbm login` first.');
+      log.info('No accounts yet. Run `xmarks login` first.');
       return;
     }
     for (const ap of all) {

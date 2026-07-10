@@ -8,25 +8,25 @@ import dotenv from 'dotenv';
 // The repo fallback matters for scheduled jobs (cron/launchd run without
 // cd-ing into the repo); cwd wins on conflicts, real env vars win over both.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const fromShell = Boolean(process.env.XBM_HOME);
+const fromShell = Boolean(process.env.XMARKS_HOME);
 dotenv.config({
   path: [path.join(process.cwd(), '.env'), path.join(repoRoot, '.env')],
   quiet: true,
 });
 
-const home = process.env.XBM_HOME || path.join(os.homedir(), '.xmarks');
+const home = process.env.XMARKS_HOME || path.join(os.homedir(), '.xmarks');
 
-/** How the active home directory was chosen — surfaced by `xbm home`. */
+/** How the active home directory was chosen — surfaced by `xmarks home`. */
 export const homeSource = fromShell
-  ? 'XBM_HOME environment variable'
-  : process.env.XBM_HOME
-    ? 'XBM_HOME from a .env file'
+  ? 'XMARKS_HOME environment variable'
+  : process.env.XMARKS_HOME
+    ? 'XMARKS_HOME from a .env file'
     : 'default (~/.xmarks)';
 
 export const paths = {
   home,
   accounts: path.join(home, 'accounts'),
-  /** Scratch profile used during `xbm login`, before the handle is known. */
+  /** Scratch profile used during `xmarks login`, before the handle is known. */
   staging: path.join(home, 'accounts', '.staging'),
 };
 
@@ -67,4 +67,4 @@ export function listAccounts(): AccountPaths[] {
 }
 
 export const BOOKMARKS_URL = 'https://x.com/i/bookmarks';
-export const DEFAULT_MODEL = process.env.XBM_MODEL || 'claude-opus-4-8';
+export const DEFAULT_MODEL = process.env.XMARKS_MODEL || 'claude-opus-4-8';

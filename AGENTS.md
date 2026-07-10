@@ -1,6 +1,6 @@
 # Agent guide — xmarks
 
-This repo is `xbm`, a CLI that captures the user's X (Twitter) bookmarks into
+This repo is `xmarks`, a CLI that captures the user's X (Twitter) bookmarks into
 a local JSON store and organizes them. AI agents (Claude Code, Gemini CLI,
 etc.) are the intended analysis layer: read the store, cluster and summarize,
 then record what you processed.

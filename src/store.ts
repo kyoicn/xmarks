@@ -62,7 +62,7 @@ export function getAll(store: Store): Bookmark[] {
 }
 
 /**
- * Set the analyzed flag on specific bookmarks (used by `xbm mark`, the
+ * Set the analyzed flag on specific bookmarks (used by `xmarks mark`, the
  * hand-off point for external analysis tools). Returns how many matched.
  */
 export function setAnalyzed(store: Store, ids: string[], analyzed: boolean, topic?: string): number {

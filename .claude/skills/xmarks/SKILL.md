@@ -1,12 +1,12 @@
 ---
 name: xmarks
-description: Capture, browse, analyze, and organize the user's X (Twitter) bookmarks with the xbm CLI. Use when the user asks to fetch/capture their bookmarks, analyze or summarize their bookmarks, or asks what they've been saving on X/Twitter.
+description: Capture, browse, analyze, and organize the user's X (Twitter) bookmarks with the xmarks CLI. Use when the user asks to fetch/capture their bookmarks, analyze or summarize their bookmarks, or asks what they've been saving on X/Twitter.
 ---
 
 # xmarks — X bookmarks capture & analysis
 
-The repo root contains the `xbm` CLI (run as `node dist/cli.js <command>` from
-the repo, or `xbm` if linked). Data lives outside the repo — `node dist/cli.js home`
+The repo root contains the `xmarks` CLI (run as `node dist/cli.js <command>` from
+the repo, or `xmarks` if linked). Data lives outside the repo — `node dist/cli.js home`
 prints where. Multiple X accounts are supported; commands run across all of
 them unless `--account <handle>` is given.
 

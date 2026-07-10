@@ -16,7 +16,7 @@ repeat.
 
 - **Language:** TypeScript (Node ≥ 20; dev machine has v24, pnpm).
 - **Auth/capture engine:** Playwright **persistent browser profile**. User runs
-  `xbm login` once (real browser window, normal X login, incl. 2FA). Session
+  `xmarks login` once (real browser window, normal X login, incl. 2FA). Session
   persists in the profile dir — no cookies/tokens to manage, self-heals when X
   changes its web app.
 - **Why not alternatives:** session-token = fragile + DevTools digging;
@@ -25,7 +25,7 @@ repeat.
   `Bookmarks` response bodies via `page.on('response')` (query-id agnostic —
   we read whatever the page calls), auto-scroll until no new IDs appear.
 - **Storage:** single JSON store, deduped by tweet id, incremental.
-- **Home dir (portable, cwd-independent):** `XBM_HOME` (default `~/.x-bookmarks`)
+- **Home dir (portable, cwd-independent):** `XMARKS_HOME` (default `~/.x-bookmarks`)
   holds `profile/` (browser session) and `store.json`. The repo itself stays
   clean — no user data committed.
 - **Analysis:** two modes. (a) **heuristic** default (no API key) groups by
@@ -46,14 +46,14 @@ xmarks/
 ├── README.md               # quickstart, how it works, re-auth, scheduling
 ├── LICENSE                 # MIT
 ├── PLAN.md                 # this file
-├── package.json            # bin: xbm -> dist/cli.js ; scripts: build/dev/typecheck/test
+├── package.json            # bin: xmarks -> dist/cli.js ; scripts: build/dev/typecheck/test
 ├── tsconfig.json
 ├── tsup.config.ts          # bundle src -> dist, shebang on cli
 ├── .gitignore              # node_modules, dist, .env, data/, *.local
-├── .env.example            # ANTHROPIC_API_KEY=, XBM_HOME=
+├── .env.example            # ANTHROPIC_API_KEY=, XMARKS_HOME=
 ├── src/
 │   ├── cli.ts              # commander entry: login|capture|analyze|dashboard|list|stats
-│   ├── config.ts           # resolve XBM_HOME, paths, load .env, defaults
+│   ├── config.ts           # resolve XMARKS_HOME, paths, load .env, defaults
 │   ├── store.ts            # load/save/upsert store.json, dedupe, mark-analyzed
 │   ├── types.ts            # Bookmark, Store, Cluster types
 │   ├── capture/
@@ -108,16 +108,16 @@ xmarks/
 
 | Command | Behavior |
 |---|---|
-| `xbm login` | Opens headed browser to `x.com/i/bookmarks`; waits until logged in; persists profile. |
-| `xbm capture [--max N] [--headful]` | Headless by default; intercepts Bookmarks GraphQL, scrolls to end, upserts new items. Detects login-expiry and exits with "run xbm login". Prints "N new". |
-| `xbm analyze [--llm]` | Processes `analyzed:false` items → clusters + summaries → writes digest, rebuilds dashboard, marks analyzed. Heuristic unless `--llm`. |
-| `xbm dashboard [--open]` | (Re)builds `index.html` from full store; `--open` launches it. |
-| `xbm list [--new] [--json]` | Prints bookmarks (optionally only unprocessed). |
-| `xbm stats` | Counts: total, new, top authors/domains. |
+| `xmarks login` | Opens headed browser to `x.com/i/bookmarks`; waits until logged in; persists profile. |
+| `xmarks capture [--max N] [--headful]` | Headless by default; intercepts Bookmarks GraphQL, scrolls to end, upserts new items. Detects login-expiry and exits with "run xmarks login". Prints "N new". |
+| `xmarks analyze [--llm]` | Processes `analyzed:false` items → clusters + summaries → writes digest, rebuilds dashboard, marks analyzed. Heuristic unless `--llm`. |
+| `xmarks dashboard [--open]` | (Re)builds `index.html` from full store; `--open` launches it. |
+| `xmarks list [--new] [--json]` | Prints bookmarks (optionally only unprocessed). |
+| `xmarks stats` | Counts: total, new, top authors/domains. |
 
 ## Capture algorithm (capture.ts)
 
-1. `launchPersistentContext(XBM_HOME/profile)`, headless default.
+1. `launchPersistentContext(XMARKS_HOME/profile)`, headless default.
 2. `page.on('response')`: if URL includes `/Bookmarks`, `await res.json()`, push to buffer.
 3. Navigate to bookmarks; if redirected to `/login` → throw `NotLoggedIn`.
 4. Loop: scroll to bottom, wait ~2.5s, collect ids; stop after 5 consecutive
@@ -148,13 +148,13 @@ links from `entities.urls`, media from `extended_entities.media`). Tolerant of
 Single self-contained `index.html` (inline CSS/JS, no external requests):
 client-side search box, filter chips by topic/author, cards with text, author
 link, media thumbs, outbound links, date. Light/dark aware. Written to
-`XBM_HOME/index.html`.
+`XMARKS_HOME/index.html`.
 
 ## Scheduling docs (README + schedule/)
 
-Sample daily 9am invocations of `xbm capture` for launchd, cron, systemd timer,
+Sample daily 9am invocations of `xmarks capture` for launchd, cron, systemd timer,
 Windows Task Scheduler. Note: capture only; analysis stays on-demand (user asks
-Claude) — with an optional note on chaining `xbm analyze --llm` for a fully
+Claude) — with an optional note on chaining `xmarks analyze --llm` for a fully
 automated morning digest.
 
 ## Dependencies
@@ -170,26 +170,26 @@ automated morning digest.
 3. Implement config → types → store → parse (+ fixture + test) → capture/browser
    → capture → heuristic → llm → digest → dashboard → cli.
 4. `pnpm run typecheck` and `pnpm test` green.
-5. Smoke: `xbm --help`, `xbm capture` against fixture-mode / dry parse, `xbm
+5. Smoke: `xmarks --help`, `xmarks capture` against fixture-mode / dry parse, `xmarks
    dashboard` renders from a seeded store.
 6. Write README (quickstart, how-it-works, re-auth, scheduling, privacy note),
    LICENSE (MIT), `.env.example`.
 7. `git init`, add, first commit: `feat: initial x-bookmarks capture+organize CLI`.
-8. Print next steps: `xbm login`, then run + schedule; offer `gh repo create`
+8. Print next steps: `xmarks login`, then run + schedule; offer `gh repo create`
    (public/private) — NOT executed until user says so.
 
 ## Acceptance criteria
 
 - [ ] `pnpm install && pnpm build && pnpm typecheck && pnpm test` all pass.
-- [ ] `xbm --help` lists all commands.
+- [ ] `xmarks --help` lists all commands.
 - [ ] Parser test passes against the saved fixture.
-- [ ] `xbm dashboard` produces a working self-contained HTML from a seeded store.
-- [ ] `xbm capture` runs, and on a machine without a session prints a clear
-      "run xbm login" message instead of crashing.
+- [ ] `xmarks dashboard` produces a working self-contained HTML from a seeded store.
+- [ ] `xmarks capture` runs, and on a machine without a session prints a clear
+      "run xmarks login" message instead of crashing.
 - [ ] Re-running capture adds only new ids (dedupe verified).
 - [ ] README documents setup + scheduling on macOS/Linux/Windows.
 - [ ] Repo has MIT LICENSE, .gitignore excludes user data, one clean commit.
-- [ ] No secrets or user data committed; store/profile live under `XBM_HOME`.
+- [ ] No secrets or user data committed; store/profile live under `XMARKS_HOME`.
 
 ## Out of scope (v1)
 

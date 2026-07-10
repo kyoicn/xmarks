@@ -1,6 +1,6 @@
 # Windows Task Scheduler
 
-Run `xbm capture` daily at 09:00:
+Run `xmarks capture` daily at 09:00:
 
 1. Open **Task Scheduler** → **Create Basic Task…**
 2. Name: `xmarks capture` → Trigger: **Daily**, 9:00 AM.

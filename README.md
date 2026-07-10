@@ -2,32 +2,32 @@
 
 Capture, organize, and summarize your X (Twitter) bookmarks — **no paid API required**.
 
-`xbm` drives a browser with *your own* logged-in X session (the same free path
+`xmarks` drives a browser with *your own* logged-in X session (the same free path
 the X web app uses), stores every bookmark locally as JSON, and turns the new
 ones into a dated Markdown digest plus a searchable HTML dashboard.
 
 **Your daily workflow:** browse X and bookmark freely → a scheduled
-`xbm capture` quietly collects new bookmarks in the background → whenever you
-like, run `xbm analyze` (or ask your favorite AI assistant to read
+`xmarks capture` quietly collects new bookmarks in the background → whenever you
+like, run `xmarks analyze` (or ask your favorite AI assistant to read
 `~/.xmarks/store.json`) to get everything clustered and summarized.
 
 ## How it works
 
-- `xbm login` opens a real browser window once. You log in to X normally
+- `xmarks login` opens a real browser window once. You log in to X normally
   (2FA included). The tool detects which handle you signed in as and files the
   session under `accounts/<handle>/` — no cookies to paste, no tokens to
   manage. Log in again with a different account to add it; every command runs
   across all accounts by default (`--account <handle>` narrows it).
-- `xbm capture` opens the bookmarks page headlessly, intercepts X's own
+- `xmarks capture` opens the bookmarks page headlessly, intercepts X's own
   internal GraphQL responses while auto-scrolling, and appends only **new**
   tweets (deduped by id) to that account's `store.json`. After the first full
   pull it stops as soon as it reaches bookmarks it already has, so scheduled
   runs take seconds (`--full` forces a complete rescan). Transient X rate
   limits are waited out instead of being mistaken for the end of the list.
-- `xbm analyze` clusters the not-yet-processed bookmarks, writes
+- `xmarks analyze` clusters the not-yet-processed bookmarks, writes
   `digests/YYYY-MM-DD.md`, updates the dashboard, and marks them processed so
   they never show up again.
-- All data lives under `XBM_HOME` (default `~/.xmarks`) — nothing private
+- All data lives under `XMARKS_HOME` (default `~/.xmarks`) — nothing private
   ever touches the repo.
 
 ## Quickstart
@@ -46,8 +46,8 @@ node dist/cli.js analyze    # organize them → digest + dashboard
 node dist/cli.js dashboard --open
 ```
 
-Optional: `npm link` (or `pnpm link --global`) puts `xbm` on your PATH so you
-can type `xbm capture` instead of `node dist/cli.js capture`.
+Optional: `npm link` (or `pnpm link --global`) puts `xmarks` on your PATH so you
+can type `xmarks capture` instead of `node dist/cli.js capture`.
 
 ## Commands
 
@@ -56,30 +56,30 @@ logged-in account.
 
 | Command | What it does |
 |---|---|
-| `xbm login [--account <handle>]` | Interactive X login; session filed under `accounts/<handle>/`. Run once per account. |
-| `xbm capture [--max N] [--since 7d] [--full] [--headful]` | Fetch bookmarks, add new ones to the store. Stops early at already-known bookmarks unless `--full`. Exits with a clear message if the session expired. |
-| `xbm analyze [--llm]` | Cluster + summarize unprocessed bookmarks → digest + dashboard, then mark them analyzed. |
-| `xbm dashboard [--open]` | Rebuild the searchable HTML dashboard from the full store. |
-| `xbm list [--new] [--limit N] [--all] [--json]` | Print bookmarks newest-first: date, author, engagement, topics, links. Defaults to 30 per account. |
-| `xbm stats` | Totals, backlog, top authors and domains. |
-| `xbm accounts` | List logged-in accounts and their store sizes. |
-| `xbm mark [ids…] [--all] [--topic T] [--undo]` | Set the analyzed flag — the hand-off for external analysis tools. |
-| `xbm reset [--data] [--yes]` | Restore a clean state: delete everything, one account (`--account`), or data only (`--data` keeps logins). Confirms before deleting. |
-| `xbm home` | Print the active data directory and how it was resolved. |
+| `xmarks login [--account <handle>]` | Interactive X login; session filed under `accounts/<handle>/`. Run once per account. |
+| `xmarks capture [--max N] [--since 7d] [--full] [--headful]` | Fetch bookmarks, add new ones to the store. Stops early at already-known bookmarks unless `--full`. Exits with a clear message if the session expired. |
+| `xmarks analyze [--llm]` | Cluster + summarize unprocessed bookmarks → digest + dashboard, then mark them analyzed. |
+| `xmarks dashboard [--open]` | Rebuild the searchable HTML dashboard from the full store. |
+| `xmarks list [--new] [--limit N] [--all] [--json]` | Print bookmarks newest-first: date, author, engagement, topics, links. Defaults to 30 per account. |
+| `xmarks stats` | Totals, backlog, top authors and domains. |
+| `xmarks accounts` | List logged-in accounts and their store sizes. |
+| `xmarks mark [ids…] [--all] [--topic T] [--undo]` | Set the analyzed flag — the hand-off for external analysis tools. |
+| `xmarks reset [--data] [--yes]` | Restore a clean state: delete everything, one account (`--account`), or data only (`--data` keeps logins). Confirms before deleting. |
+| `xmarks home` | Print the active data directory and how it was resolved. |
 
 ### Capture bounds
 
 - **Stop-on-known (default).** Bookmarks are served newest-bookmarked-first,
   so once the capture hits two pages' worth of ids it already has, everything
   deeper is guaranteed captured and it stops. Do one complete first pull
-  (just let `xbm capture` run to the end), then scheduled runs are fast.
+  (just let `xmarks capture` run to the end), then scheduled runs are fast.
 - **`--since 7d | 24h | 2w | 2026-06-01`** keeps only tweets *created* after
   the cutoff. Caveat: X doesn't expose *when you bookmarked* a tweet, only
   when it was written — so `--since 7d` will skip an old tweet you bookmarked
   yesterday. Prefer stop-on-known for incremental runs; use `--since` when you
   genuinely only care about recent tweets.
 - **`--max N`** captures at most N **new** bookmarks — already-captured ones
-  are skipped without counting. So `xbm capture --full --max 100` run
+  are skipped without counting. So `xmarks capture --full --max 100` run
   repeatedly works through a large backlog exactly 100 fresh bookmarks at a
   time.
 
@@ -88,10 +88,10 @@ logged-in account.
 The best analysis layer is the AI agent you already use — Claude Code, Gemini
 CLI, etc. No API key needed by xmarks itself. The contract:
 
-1. Agent reads `xbm list --new --json` (unanalyzed bookmarks, keyed by account).
+1. Agent reads `xmarks list --new --json` (unanalyzed bookmarks, keyed by account).
 2. Agent clusters and summarizes them however you like.
-3. Agent records what it processed: `xbm mark <ids…> --topic "<topic>"`
-   (or `xbm mark --all`), so the next session only sees genuinely new ones,
+3. Agent records what it processed: `xmarks mark <ids…> --topic "<topic>"`
+   (or `xmarks mark --all`), so the next session only sees genuinely new ones,
    and topics become filter chips in the dashboard.
 
 For **Claude Code**, this ships as a project skill
@@ -101,13 +101,13 @@ For **Claude Code**, this ships as a project skill
 
 ### Built-in analyze (fallback)
 
-`xbm analyze` works offline with heuristic grouping (link domain → hashtag →
-author); `xbm analyze --llm` uses the Claude API directly if you set
+`xmarks analyze` works offline with heuristic grouping (link domain → hashtag →
+author); `xmarks analyze --llm` uses the Claude API directly if you set
 `ANTHROPIC_API_KEY` in `.env`, falling back to the heuristic on any failure.
 
 ## Scheduling the capture
 
-`xbm capture` is designed to run unattended. Samples for every platform are in
+`xmarks capture` is designed to run unattended. Samples for every platform are in
 [`schedule/`](schedule/):
 
 | Platform | File |
@@ -123,14 +123,14 @@ to taste. If you also want a fully automatic morning digest, append
 
 ## Re-authenticating
 
-X sessions last weeks to months. When one expires, `xbm capture` exits with
-`No X session found. Run \`xbm login\` first.` — run `xbm login` again and
+X sessions last weeks to months. When one expires, `xmarks capture` exits with
+`No X session found. Run \`xmarks login\` first.` — run `xmarks login` again and
 you're back.
 
 ## Data layout
 
 ```
-~/.xmarks/               # XBM_HOME
+~/.xmarks/               # XMARKS_HOME
 └── accounts/
     └── <handle>/        # one folder per X account, named after its handle
         ├── profile/     # persistent browser profile (that account's session)
@@ -139,11 +139,11 @@ you're back.
         └── index.html   # the dashboard
 ```
 
-The home directory resolves in this order: `XBM_HOME` environment variable →
+The home directory resolves in this order: `XMARKS_HOME` environment variable →
 `.env` in the current directory → `.env` in the xmarks repo → `~/.xmarks`.
-The repo fallback means an `XBM_HOME` set in the repo's `.env` also applies to
-scheduled jobs, which run without cd-ing into the repo. `xbm home` shows what
-resolved and why. To relocate your data permanently, set `XBM_HOME` in your
+The repo fallback means an `XMARKS_HOME` set in the repo's `.env` also applies to
+scheduled jobs, which run without cd-ing into the repo. `xmarks home` shows what
+resolved and why. To relocate your data permanently, set `XMARKS_HOME` in your
 shell profile (or symlink `~/.xmarks` to the new location) and move the folder.
 
 `store.json` schema per bookmark: `id`, `text`, `author`, `author_name`,
@@ -167,7 +167,7 @@ downloads).
   for personal use of your own data, but it is technically against X's Terms
   of Service and can break when X ships web-app changes. The capture layer is
   deliberately schema-tolerant, but not immune.
-- Keep the repo and `XBM_HOME` on a machine you trust — the browser profile
+- Keep the repo and `XMARKS_HOME` on a machine you trust — the browser profile
   is a logged-in session.
 
 ## Development

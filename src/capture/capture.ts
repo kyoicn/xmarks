@@ -8,7 +8,7 @@ import type { ParsedTweet } from '../types';
 
 export class NotLoggedInError extends Error {
   constructor() {
-    super('No X session found. Run `xbm login` first.');
+    super('No X session found. Run `xmarks login` first.');
     this.name = 'NotLoggedInError';
   }
 }
@@ -131,7 +131,7 @@ export async function runLogin(accountHint?: string): Promise<string> {
   if (!handle) {
     fs.rmSync(paths.staging, { recursive: true, force: true });
     throw new Error(
-      'Could not detect which account you logged in as — rerun with `xbm login --account <handle>`.',
+      'Could not detect which account you logged in as — rerun with `xmarks login --account <handle>`.',
     );
   }
 
