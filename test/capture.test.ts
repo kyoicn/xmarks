@@ -21,7 +21,7 @@ const tweet = (id: string, created_at = '2026-07-01T00:00:00.000Z'): ParsedTweet
 });
 
 const feed = (tracker: StopTracker, tweets: ParsedTweet[]) => {
-  tweets.forEach((t, i) => tracker.add(t, i + 1));
+  tweets.forEach((t) => tracker.add(t));
 };
 
 describe('StopTracker', () => {
@@ -68,10 +68,19 @@ describe('StopTracker', () => {
     expect(tracker.reason).toBeNull();
   });
 
-  it('stops at --max', () => {
+  it('stops at --max new bookmarks', () => {
     const tracker = new StopTracker({ max: 3 });
     feed(tracker, ['1', '2', '3'].map((id) => tweet(id)));
     expect(tracker.reason).toBe('max');
+  });
+
+  it('--max counts only new bookmarks, skipping known ones', () => {
+    const known = new Set(['k1', 'k2', 'k3', 'k4', 'k5']);
+    const tracker = new StopTracker({ max: 2, knownIds: known, full: true });
+    feed(tracker, ['k1', 'k2', 'n1', 'k3', 'k4', 'k5'].map((id) => tweet(id)));
+    expect(tracker.reason).toBeNull(); // only 1 new so far
+    feed(tracker, [tweet('n2')]);
+    expect(tracker.reason).toBe('max'); // second new one hits the cap
   });
 });
 

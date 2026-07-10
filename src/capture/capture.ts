@@ -29,6 +29,7 @@ const RATE_LIMIT_WAIT_MS = 60_000;
 const RATE_LIMIT_MAX_WAITS = 10;
 
 export interface CaptureOptions {
+  /** Stop after this many NEW (not-yet-stored) bookmarks. */
   max?: number;
   headful?: boolean;
   /** Rescan the entire list, ignoring the stop-on-known shortcut. */
@@ -45,21 +46,24 @@ export type StopReason = 'max' | 'known' | 'since' | 'end';
 export class StopTracker {
   private knownStreak = 0;
   private sinceStreak = 0;
+  private newCount = 0;
   reason: Exclude<StopReason, 'end'> | null = null;
 
   constructor(private readonly opts: Pick<CaptureOptions, 'max' | 'full' | 'since' | 'knownIds'>) {}
 
   /** Feed tweets in arrival order (newest-bookmarked first). */
-  add(t: ParsedTweet, totalSeen: number): void {
+  add(t: ParsedTweet): void {
     if (this.reason) return;
-    this.knownStreak = this.opts.knownIds?.has(t.id) ? this.knownStreak + 1 : 0;
+    const known = this.opts.knownIds?.has(t.id) ?? false;
+    this.knownStreak = known ? this.knownStreak + 1 : 0;
+    if (!known) this.newCount++;
     const isOld =
       this.opts.since !== undefined &&
       t.created_at !== '' &&
       new Date(t.created_at) < this.opts.since;
     this.sinceStreak = isOld ? this.sinceStreak + 1 : 0;
 
-    if (this.opts.max !== undefined && totalSeen >= this.opts.max) this.reason = 'max';
+    if (this.opts.max !== undefined && this.newCount >= this.opts.max) this.reason = 'max';
     else if (!this.opts.full && this.knownStreak >= KNOWN_STREAK_STOP) this.reason = 'known';
     else if (this.opts.since !== undefined && this.sinceStreak >= SINCE_STREAK_STOP) this.reason = 'since';
   }
@@ -178,7 +182,7 @@ export async function runCapture(account: AccountPaths, opts: CaptureOptions): P
         for (const t of parseGraphql(body)) {
           if (seen.has(t.id)) continue;
           seen.set(t.id, t);
-          tracker.add(t, seen.size);
+          tracker.add(t);
         }
       }
     };
@@ -225,7 +229,7 @@ export async function runCapture(account: AccountPaths, opts: CaptureOptions): P
     const why: Record<StopReason, string> = {
       known: 'reached already-captured bookmarks',
       since: 'reached the --since cutoff',
-      max: 'reached --max',
+      max: 'reached --max new bookmarks',
       end: 'reached the end of the list',
     };
     log.info(`Stopped (${why[reason]}) — ${result.length} bookmark${result.length === 1 ? '' : 's'} in range.`);

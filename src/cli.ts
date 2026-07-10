@@ -61,7 +61,7 @@ program
   .command('capture')
   .description('Fetch bookmarks with the saved session(s) and add new ones to each store.')
   .option('--account <handle>', 'only this account (default: all logged-in accounts)')
-  .option('--max <n>', 'stop after roughly this many bookmarks', intArg)
+  .option('--max <n>', 'stop after roughly this many NEW bookmarks (already-captured ones are skipped, not counted)', intArg)
   .option('--since <when>', 'only tweets created after this (7d, 24h, 2026-06-01 — see README caveat)', sinceArg)
   .option('--full', 'rescan the whole list instead of stopping at known bookmarks')
   .option('--headful', 'show the browser window (useful for debugging)')

@@ -77,7 +77,9 @@ logged-in account.
   when it was written — so `--since 7d` will skip an old tweet you bookmarked
   yesterday. Prefer stop-on-known for incremental runs; use `--since` when you
   genuinely only care about recent tweets.
-- **`--max N`** caps the number of bookmarks fetched in one run.
+- **`--max N`** stops after N **new** bookmarks — already-captured ones are
+  skipped without counting. So `xbm capture --full --max 100` run repeatedly
+  works through a large backlog 100 fresh bookmarks at a time.
 
 ## AI-powered analysis (optional)
 
