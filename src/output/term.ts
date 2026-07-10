@@ -13,6 +13,11 @@ function oneLine(text: string, max = 240): string {
   return t.length > max ? `${t.slice(0, max)}…` : t;
 }
 
+function fmtDuration(ms: number): string {
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
 /**
  * Render one bookmark as a short block:
  *
@@ -31,10 +36,18 @@ export function formatBookmark(b: Bookmark): string {
   if (b.topics.length > 0) head.push(magenta(b.topics.join(' · ')));
   if (!b.analyzed) head.push(yellow('NEW'));
 
-  const lines = [head.join('  '), `  ${oneLine(b.text)}`, dim(`  ${b.url}`)];
+  const lines = [head.join('  ')];
+  if (b.article) lines.push(`  📄 ${bold(`Article: ${oneLine(b.article.title, 120)}`)}`);
+  lines.push(`  ${oneLine(b.text)}`);
+  if (b.article?.preview) lines.push(dim(`  ${oneLine(b.article.preview, 160)}`));
+  lines.push(dim(`  ${b.url}`));
+  if (b.quoted_url) lines.push(dim(`  ❝ quotes ${b.quoted_url}`));
   for (const link of b.links.slice(0, 2)) lines.push(dim(`  ↗ ${link}`));
-  if (b.media.length > 0) {
-    lines.push(dim(`  ▣ ${b.media.length} media attachment${b.media.length === 1 ? '' : 's'}`));
+  const photos = b.media.filter((m) => m.type === 'photo').length;
+  if (photos > 0) lines.push(dim(`  ▣ ${photos} photo${photos === 1 ? '' : 's'}`));
+  for (const m of b.media.filter((x) => x.type !== 'photo')) {
+    const dur = m.duration_ms !== undefined ? ` ${fmtDuration(m.duration_ms)}` : '';
+    lines.push(dim(`  ▶ ${m.type}${dur}`));
   }
   return lines.join('\n');
 }

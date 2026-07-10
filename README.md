@@ -63,6 +63,7 @@ logged-in account.
 | `xbm list [--new] [--limit N] [--all] [--json]` | Print bookmarks newest-first: date, author, engagement, topics, links. Defaults to 30 per account. |
 | `xbm stats` | Totals, backlog, top authors and domains. |
 | `xbm accounts` | List logged-in accounts and their store sizes. |
+| `xbm mark [ids…] [--all] [--topic T] [--undo]` | Set the analyzed flag — the hand-off for external analysis tools. |
 | `xbm reset [--data] [--yes]` | Restore a clean state: delete everything, one account (`--account`), or data only (`--data` keeps logins). Confirms before deleting. |
 | `xbm home` | Print the active data directory and how it was resolved. |
 
@@ -82,24 +83,27 @@ logged-in account.
   repeatedly works through a large backlog exactly 100 fresh bookmarks at a
   time.
 
-## AI-powered analysis (optional)
+## Analyzing with your AI agent (recommended)
 
-By default `xbm analyze` groups bookmarks heuristically (link domain →
-hashtag → author) — free, offline, but crude.
+The best analysis layer is the AI agent you already use — Claude Code, Gemini
+CLI, etc. No API key needed by xmarks itself. The contract:
 
-With a Claude API key it gets real topic clustering and per-topic summaries:
+1. Agent reads `xbm list --new --json` (unanalyzed bookmarks, keyed by account).
+2. Agent clusters and summarizes them however you like.
+3. Agent records what it processed: `xbm mark <ids…> --topic "<topic>"`
+   (or `xbm mark --all`), so the next session only sees genuinely new ones,
+   and topics become filter chips in the dashboard.
 
-```sh
-cp .env.example .env        # then set ANTHROPIC_API_KEY
-xbm analyze --llm
-```
+For **Claude Code**, this ships as a project skill
+(`.claude/skills/xmarks/SKILL.md`) — open a session in this repo and say
+"analyze my new bookmarks". For other agents, the same instructions are in
+[`AGENTS.md`](AGENTS.md).
 
-If the API call fails for any reason, it falls back to the heuristic grouping
-— your digest is never blocked on the API.
+### Built-in analyze (fallback)
 
-**Using Claude Code / another AI assistant instead?** Just point it at
-`~/.xmarks/store.json` — every bookmark is there with text, author, links,
-media, and an `analyzed` flag.
+`xbm analyze` works offline with heuristic grouping (link domain → hashtag →
+author); `xbm analyze --llm` uses the Claude API directly if you set
+`ANTHROPIC_API_KEY` in `.env`, falling back to the heuristic on any failure.
 
 ## Scheduling the capture
 
@@ -143,8 +147,16 @@ resolved and why. To relocate your data permanently, set `XBM_HOME` in your
 shell profile (or symlink `~/.xmarks` to the new location) and move the folder.
 
 `store.json` schema per bookmark: `id`, `text`, `author`, `author_name`,
-`created_at`, `url`, `links[]`, `media[]`, `likes`, `retweets`,
+`created_at`, `url`, `links[]`, `media[]` (`{type, thumb, video_url?,
+duration_ms?}` — for videos, `video_url` is the direct highest-bitrate mp4),
+`article?` (`{title, preview}` for X long-form articles), `quoted_id?` /
+`quoted_url?` (reference to a quoted tweet), `likes`, `retweets`,
 `captured_at`, `analyzed`, `topics[]`.
+
+Media **bytes** are not downloaded — only URLs and metadata. Note that X
+Articles carry only title + preview here; the full body would require
+visiting each article (a possible future `enrich` step, along with media
+downloads).
 
 ## Privacy & caveats
 

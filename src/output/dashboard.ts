@@ -64,6 +64,11 @@ const TEMPLATE = `<!doctype html>
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
   .media { display: flex; gap: 6px; overflow-x: auto; }
   .media img { height: 90px; border-radius: 8px; }
+  .media a.vid { position: relative; display: inline-block; }
+  .media a.vid span { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.7);
+    color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; }
+  .article { font-weight: 600; }
+  .article::before { content: "📄 "; }
   .foot { display: flex; justify-content: space-between; align-items: center;
     color: var(--muted); font-size: 12.5px; margin-top: auto; }
   .topics span { background: var(--chip); border-radius: 999px; padding: 2px 9px; margin-right: 4px; }
@@ -114,18 +119,37 @@ function esc(s) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
 function fmtDate(iso) { return iso ? iso.slice(0, 10) : ''; }
+function fmtDur(ms) {
+  const t = Math.round(ms / 1000);
+  return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+}
 
 function card(b) {
   const links = b.links.map((l) =>
     '<a href="' + esc(l) + '" target="_blank" rel="noopener">' + esc(l) + '</a>').join('');
-  const media = b.media.map((m) =>
-    '<img loading="lazy" src="' + esc(m) + '" alt="">').join('');
+  const media = b.media.map((m) => {
+    const img = '<img loading="lazy" src="' + esc(m.thumb) + '" alt="">';
+    if (!m.video_url) return img;
+    const badge = '▶' + (m.duration_ms ? ' ' + fmtDur(m.duration_ms) : '');
+    return '<a class="vid" href="' + esc(m.video_url) + '" target="_blank" rel="noopener">' +
+      img + '<span>' + badge + '</span></a>';
+  }).join('');
   const tags = b.topics.map((t) => '<span>' + esc(t) + '</span>').join('');
+  const article = b.article
+    ? '<div class="article">' + esc(b.article.title) + '</div>' +
+      (b.article.preview ? '<div class="text">' + esc(b.article.preview) + '</div>' : '')
+    : '';
+  const quoted = b.quoted_url
+    ? '<div class="links"><a href="' + esc(b.quoted_url) + '" target="_blank" rel="noopener">❝ ' +
+      esc(b.quoted_url) + '</a></div>'
+    : '';
   return '<article class="card">' +
     '<div class="who"><a href="' + esc(b.url) + '" target="_blank" rel="noopener">' +
       esc(b.author || b.author_name || 'unknown') + '</a>' +
       '<span class="when">' + fmtDate(b.created_at) + '</span></div>' +
+    article +
     '<div class="text">' + esc(b.text) + '</div>' +
+    quoted +
     (links ? '<div class="links">' + links + '</div>' : '') +
     (media ? '<div class="media">' + media + '</div>' : '') +
     '<div class="foot"><span>♥ ' + b.likes + ' · ↻ ' + b.retweets + '</span>' +
@@ -138,7 +162,9 @@ function render() {
     if (state.author && b.author !== state.author) return false;
     if (state.topic && !b.topics.includes(state.topic)) return false;
     if (state.q) {
-      const hay = (b.text + ' ' + b.author + ' ' + b.author_name + ' ' + b.links.join(' ')).toLowerCase();
+      const hay = (b.text + ' ' + b.author + ' ' + b.author_name + ' ' +
+        (b.article ? b.article.title + ' ' + (b.article.preview || '') : '') + ' ' +
+        b.links.join(' ')).toLowerCase();
       if (!hay.includes(state.q)) return false;
     }
     return true;

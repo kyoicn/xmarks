@@ -12,6 +12,12 @@ export function loadStore(file: string): Store {
   if (store.version !== 1 || typeof store.bookmarks !== 'object') {
     throw new Error(`Unrecognized store format in ${file}`);
   }
+  // Early stores kept media as bare thumbnail URLs — normalize in place.
+  for (const b of Object.values(store.bookmarks)) {
+    b.media = (b.media ?? []).map((m) =>
+      typeof m === 'string' ? { type: 'photo', thumb: m } : m,
+    );
+  }
   return store;
 }
 
@@ -34,9 +40,9 @@ export function upsert(store: Store, tweets: ParsedTweet[]): number {
   for (const t of tweets) {
     const existing = store.bookmarks[t.id];
     if (existing) {
-      existing.text = t.text;
-      existing.likes = t.likes;
-      existing.retweets = t.retweets;
+      // Refresh everything the tweet itself carries (so a --full rescan
+      // backfills newly extracted fields); keep only our own bookkeeping.
+      Object.assign(existing, t);
     } else {
       store.bookmarks[t.id] = { ...t, captured_at: now, analyzed: false, topics: [] };
       added++;
@@ -53,6 +59,22 @@ export function getAll(store: Store): Bookmark[] {
   return Object.values(store.bookmarks).sort((a, b) =>
     (b.created_at || b.captured_at).localeCompare(a.created_at || a.captured_at),
   );
+}
+
+/**
+ * Set the analyzed flag on specific bookmarks (used by `xbm mark`, the
+ * hand-off point for external analysis tools). Returns how many matched.
+ */
+export function setAnalyzed(store: Store, ids: string[], analyzed: boolean, topic?: string): number {
+  let n = 0;
+  for (const id of ids) {
+    const b = store.bookmarks[id];
+    if (!b) continue;
+    b.analyzed = analyzed;
+    if (topic && !b.topics.includes(topic)) b.topics.push(topic);
+    n++;
+  }
+  return n;
 }
 
 /** Mark bookmarks analyzed, attaching the topic each was clustered under. */

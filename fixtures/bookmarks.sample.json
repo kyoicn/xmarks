@@ -74,6 +74,107 @@
                 }
               },
               {
+                "entryId": "tweet-333",
+                "content": {
+                  "itemContent": {
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "Tweet",
+                        "rest_id": "333",
+                        "core": {
+                          "user_results": {
+                            "result": {
+                              "legacy": { "screen_name": "carol", "name": "Carol" }
+                            }
+                          }
+                        },
+                        "legacy": {
+                          "id_str": "333",
+                          "full_text": "Demo video of the new agent loop https://t.co/vid",
+                          "created_at": "Tue Feb 03 10:00:00 +0000 2026",
+                          "favorite_count": 12,
+                          "retweet_count": 2,
+                          "quoted_status_id_str": "999",
+                          "quoted_status_permalink": { "expanded": "https://x.com/dave/status/999" },
+                          "extended_entities": {
+                            "media": [
+                              {
+                                "type": "video",
+                                "media_url_https": "https://pbs.twimg.com/media/poster.jpg",
+                                "video_info": {
+                                  "duration_millis": 151000,
+                                  "variants": [
+                                    { "content_type": "application/x-mpegURL", "url": "https://video.twimg.com/v.m3u8" },
+                                    { "content_type": "video/mp4", "bitrate": 632000, "url": "https://video.twimg.com/v-low.mp4" },
+                                    { "content_type": "video/mp4", "bitrate": 2176000, "url": "https://video.twimg.com/v-high.mp4" }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "quoted_status_result": {
+                          "result": {
+                            "__typename": "Tweet",
+                            "rest_id": "999",
+                            "core": {
+                              "user_results": {
+                                "result": { "legacy": { "screen_name": "dave", "name": "Dave" } }
+                              }
+                            },
+                            "legacy": {
+                              "id_str": "999",
+                              "full_text": "The quoted original — was never bookmarked",
+                              "created_at": "Mon Feb 02 09:00:00 +0000 2026",
+                              "favorite_count": 1,
+                              "retweet_count": 0
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "entryId": "tweet-444",
+                "content": {
+                  "itemContent": {
+                    "tweet_results": {
+                      "result": {
+                        "__typename": "Tweet",
+                        "rest_id": "444",
+                        "core": {
+                          "user_results": {
+                            "result": { "legacy": { "screen_name": "erin", "name": "Erin" } }
+                          }
+                        },
+                        "article": {
+                          "article_results": {
+                            "result": {
+                              "title": "Why agents need loops",
+                              "preview_text": "A deep dive into orchestrating long-horizon agent behavior."
+                            }
+                          }
+                        },
+                        "legacy": {
+                          "id_str": "444",
+                          "full_text": "https://t.co/article",
+                          "created_at": "Wed Mar 04 12:00:00 +0000 2026",
+                          "favorite_count": 300,
+                          "retweet_count": 45,
+                          "entities": {
+                            "urls": [
+                              { "expanded_url": "http://x.com/i/article/1892161504302301184" }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
                 "entryId": "cursor-bottom-0",
                 "content": { "cursorType": "Bottom", "value": "opaque-cursor" }
               }

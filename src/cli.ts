@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { Command, InvalidArgumentError } from 'commander';
 import { accountPaths, listAccounts, paths, homeSource, type AccountPaths } from './config';
-import { loadStore, saveStore, upsert, getNew, getAll, markAnalyzed } from './store';
+import { loadStore, saveStore, upsert, getNew, getAll, markAnalyzed, setAnalyzed } from './store';
 import { runLogin, runCapture, parseSince, NotLoggedInError } from './capture/capture';
 import { clusterHeuristic } from './analyze/heuristic';
 import { clusterLLM } from './analyze/llm';
@@ -18,7 +18,7 @@ const program = new Command();
 program
   .name('xbm')
   .description('Capture, organize, and summarize your X (Twitter) bookmarks — no paid API.')
-  .version('0.4.0');
+  .version('0.5.0');
 
 const intArg = (v: string): number => {
   const n = parseInt(v, 10);
@@ -218,6 +218,32 @@ program
       const total = Object.keys(store.bookmarks).length;
       console.log(`@${ap.handle}  ${total} bookmarks, ${getNew(store).length} awaiting analysis  (${ap.root})`);
     }
+  });
+
+program
+  .command('mark')
+  .description('Set the analyzed flag on bookmarks — the hand-off for external analysis tools (Claude Code, Gemini CLI, …).')
+  .argument('[ids...]', 'tweet ids to mark')
+  .option('--account <handle>', 'only this account (default: all)')
+  .option('--all', 'every bookmark currently awaiting analysis')
+  .option('--topic <topic>', 'also record this topic on the marked bookmarks')
+  .option('--undo', 'mark as NOT analyzed instead (puts them back in `list --new`)')
+  .action((ids: string[], opts: { account?: string; all?: boolean; topic?: string; undo?: boolean }) => {
+    if (ids.length === 0 && !opts.all) {
+      throw new Error('Nothing to mark — pass tweet ids or --all.');
+    }
+    const accounts = resolveAccounts(opts.account);
+    let marked = 0;
+    for (const ap of accounts) {
+      const store = loadStore(ap.store);
+      const targets = opts.all
+        ? (opts.undo ? getAll(store) : getNew(store)).map((b) => b.id)
+        : ids;
+      const n = setAnalyzed(store, targets, !opts.undo, opts.topic);
+      if (n > 0) saveStore(store, ap.store);
+      marked += n;
+    }
+    log.ok(`Marked ${marked} bookmark${marked === 1 ? '' : 's'} as ${opts.undo ? 'new' : 'analyzed'}${opts.topic ? ` (topic: ${opts.topic})` : ''}.`);
   });
 
 program

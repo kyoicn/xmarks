@@ -1,4 +1,4 @@
-import type { ParsedTweet } from '../types';
+import type { MediaItem, ParsedTweet } from '../types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -18,11 +18,47 @@ function toIso(twitterDate: string | undefined): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }
 
+function extractMedia(legacy: any): MediaItem[] {
+  const raw = legacy.extended_entities?.media ?? legacy.entities?.media ?? [];
+  const items: MediaItem[] = [];
+  for (const m of raw) {
+    if (!m?.media_url_https) continue;
+    const item: MediaItem = {
+      type: m.type === 'video' ? 'video' : m.type === 'animated_gif' ? 'gif' : 'photo',
+      thumb: m.media_url_https,
+    };
+    const mp4s = (m.video_info?.variants ?? []).filter(
+      (v: any) => v?.content_type === 'video/mp4' && v.url,
+    );
+    if (mp4s.length > 0) {
+      item.video_url = mp4s.reduce((a: any, b: any) =>
+        (a.bitrate ?? 0) >= (b.bitrate ?? 0) ? a : b,
+      ).url;
+    }
+    if (typeof m.video_info?.duration_millis === 'number') {
+      item.duration_ms = m.video_info.duration_millis;
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+function extractArticle(inner: any): { title: string; preview?: string } | undefined {
+  const art = inner.article?.article_results?.result ?? inner.article;
+  if (typeof art?.title !== 'string' || art.title === '') return undefined;
+  const preview =
+    typeof art.preview_text === 'string' && art.preview_text !== '' ? art.preview_text : undefined;
+  return preview ? { title: art.title, preview } : { title: art.title };
+}
+
 /**
- * Walk an X GraphQL response and extract every tweet found, wherever it is
- * nested. Deliberately schema-agnostic: any node carrying `legacy.full_text`
- * is treated as a tweet, and `TweetWithVisibilityResults`-style wrappers
- * (an inner `tweet` object) are unwrapped. Deduped by tweet id.
+ * Walk an X GraphQL response and extract every bookmarked tweet, wherever it
+ * is nested. Deliberately schema-agnostic: any node carrying
+ * `legacy.full_text` is treated as a tweet, and
+ * `TweetWithVisibilityResults`-style wrappers (an inner `tweet` object) are
+ * unwrapped. Quoted tweets are NOT emitted as entries of their own — the
+ * user bookmarked the quoting tweet, not the quote — but a reference to the
+ * quoted tweet is kept. Deduped by tweet id.
  */
 export function parseGraphql(json: unknown): ParsedTweet[] {
   const out = new Map<string, ParsedTweet>();
@@ -40,7 +76,7 @@ export function parseGraphql(json: unknown): ParsedTweet[] {
       const id: string | undefined = inner.rest_id ?? legacy.id_str;
       if (id && !out.has(id)) {
         const { handle, name } = extractUser(inner);
-        out.set(id, {
+        const tweet: ParsedTweet = {
           id,
           text: legacy.full_text,
           author: handle ? `@${handle}` : '',
@@ -52,16 +88,27 @@ export function parseGraphql(json: unknown): ParsedTweet[] {
           links: (legacy.entities?.urls ?? [])
             .map((u: any) => u?.expanded_url)
             .filter(Boolean),
-          media: (legacy.extended_entities?.media ?? [])
-            .map((m: any) => m?.media_url_https)
-            .filter(Boolean),
+          media: extractMedia(legacy),
           likes: legacy.favorite_count ?? 0,
           retweets: legacy.retweet_count ?? 0,
-        });
+        };
+        const article = extractArticle(inner);
+        if (article) tweet.article = article;
+        if (typeof legacy.quoted_status_id_str === 'string') {
+          tweet.quoted_id = legacy.quoted_status_id_str;
+          const permalink = legacy.quoted_status_permalink?.expanded;
+          if (typeof permalink === 'string') tweet.quoted_url = permalink;
+        }
+        out.set(id, tweet);
       }
     }
 
-    for (const key of Object.keys(node)) visit(node[key]);
+    for (const key of Object.keys(node)) {
+      // Quoted tweets live under quoted_status_result; the user didn't
+      // bookmark them, so don't descend into that subtree.
+      if (key === 'quoted_status_result') continue;
+      visit(node[key]);
+    }
   };
 
   visit(json);

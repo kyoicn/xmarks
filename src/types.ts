@@ -1,3 +1,12 @@
+export interface MediaItem {
+  type: 'photo' | 'video' | 'gif';
+  /** Thumbnail / still image URL (for videos: the poster frame). */
+  thumb: string;
+  /** Direct highest-bitrate mp4 URL (videos and gifs only). */
+  video_url?: string;
+  duration_ms?: number;
+}
+
 export interface Bookmark {
   id: string;
   text: string;
@@ -6,7 +15,12 @@ export interface Bookmark {
   created_at: string;
   url: string;
   links: string[];
-  media: string[];
+  media: MediaItem[];
+  /** Present when the tweet is an X Article (long-form post). */
+  article?: { title: string; preview?: string };
+  /** Present when the tweet quotes another tweet. */
+  quoted_id?: string;
+  quoted_url?: string;
   likes: number;
   retweets: number;
   captured_at: string;
