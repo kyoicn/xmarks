@@ -63,6 +63,7 @@ logged-in account.
 | `xbm list [--new] [--json]` | Print bookmarks (optionally only unprocessed / as JSON). |
 | `xbm stats` | Totals, backlog, top authors and domains. |
 | `xbm accounts` | List logged-in accounts and their store sizes. |
+| `xbm reset [--data] [--yes]` | Restore a clean state: delete everything, one account (`--account`), or data only (`--data` keeps logins). Confirms before deleting. |
 
 ### Capture bounds
 

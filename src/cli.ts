@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import readline from 'node:readline/promises';
 import { Command, InvalidArgumentError } from 'commander';
-import { accountPaths, listAccounts, type AccountPaths } from './config';
+import { accountPaths, listAccounts, paths, type AccountPaths } from './config';
 import { loadStore, saveStore, upsert, getNew, getAll, markAnalyzed } from './store';
 import { runLogin, runCapture, parseSince, NotLoggedInError } from './capture/capture';
 import { clusterHeuristic } from './analyze/heuristic';
@@ -16,7 +17,7 @@ const program = new Command();
 program
   .name('xbm')
   .description('Capture, organize, and summarize your X (Twitter) bookmarks — no paid API.')
-  .version('0.2.0');
+  .version('0.3.0');
 
 const intArg = (v: string): number => {
   const n = parseInt(v, 10);
@@ -196,6 +197,55 @@ program
       const store = loadStore(ap.store);
       const total = Object.keys(store.bookmarks).length;
       console.log(`@${ap.handle}  ${total} bookmarks, ${getNew(store).length} awaiting analysis  (${ap.root})`);
+    }
+  });
+
+program
+  .command('reset')
+  .description('Delete stored data and/or sessions to restore a clean state.')
+  .option('--account <handle>', 'only this account (default: everything)')
+  .option('--data', 'keep login sessions; delete only bookmarks, digests, and dashboards')
+  .option('--yes', 'skip the confirmation prompt')
+  .action(async (opts: { account?: string; data?: boolean; yes?: boolean }) => {
+    const targets: { label: string; path: string }[] = [];
+    if (opts.data) {
+      const accounts = opts.account ? [accountPaths(opts.account)] : listAccounts();
+      for (const ap of accounts) {
+        targets.push({ label: `@${ap.handle} bookmarks`, path: ap.store });
+        targets.push({ label: `@${ap.handle} digests`, path: ap.digests });
+        targets.push({ label: `@${ap.handle} dashboard`, path: ap.dashboard });
+      }
+    } else if (opts.account) {
+      const ap = accountPaths(opts.account);
+      targets.push({ label: `@${ap.handle} (session + all data)`, path: ap.root });
+    } else {
+      targets.push({ label: 'all accounts (sessions + all data)', path: paths.accounts });
+    }
+
+    const existing = targets.filter((t) => fs.existsSync(t.path));
+    if (existing.length === 0) {
+      log.info('Nothing to delete — already clean.');
+      return;
+    }
+    console.log('Will delete:');
+    for (const t of existing) console.log(`  ${t.label}  →  ${t.path}`);
+
+    if (!opts.yes) {
+      if (!process.stdin.isTTY) throw new Error('Refusing to delete without confirmation — pass --yes.');
+      const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      const answer = (await rl.question('Proceed? [y/N] ')).trim();
+      rl.close();
+      if (!/^y(es)?$/i.test(answer)) {
+        log.info('Aborted — nothing deleted.');
+        return;
+      }
+    }
+
+    for (const t of existing) fs.rmSync(t.path, { recursive: true, force: true });
+    log.ok(`Deleted ${existing.length} item${existing.length === 1 ? '' : 's'}.`);
+    if (!opts.data) {
+      log.info('Note: X still considers the deleted session(s) valid until they expire.');
+      log.info('To revoke immediately: x.com → Settings → Security → Sessions.');
     }
   });
 
