@@ -1,0 +1,13 @@
+# systemd user service (Linux). Pair with xmarks.timer.
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp schedule/xmarks.service schedule/xmarks.timer ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now xmarks.timer
+
+[Unit]
+Description=xmarks bookmark capture
+
+[Service]
+Type=oneshot
+ExecStart=/path/to/node /path/to/xmarks/dist/cli.js capture

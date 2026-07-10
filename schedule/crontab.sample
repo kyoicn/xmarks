@@ -1,0 +1,5 @@
+# Capture bookmarks daily at 09:00 (macOS / Linux).
+# Install with:  crontab -e   and paste the line below (fix the paths).
+# `which node` tells you the node path; cron does not read your shell profile.
+
+0 9 * * * /path/to/node /path/to/xmarks/dist/cli.js capture >> $HOME/.xmarks/capture.log 2>&1

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd job: capture bookmarks daily at 09:00.
+  1. Replace /path/to/xmarks and /path/to/node (run `which node`).
+  2. cp schedule/com.user.xmarks.plist ~/Library/LaunchAgents/
+  3. launchctl load ~/Library/LaunchAgents/com.user.xmarks.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.user.xmarks</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/path/to/node</string>
+    <string>/path/to/xmarks/dist/cli.js</string>
+    <string>capture</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/xmarks.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/xmarks.log</string>
+</dict>
+</plist>
