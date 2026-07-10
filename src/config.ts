@@ -1,11 +1,27 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
-dotenv.config({ quiet: true });
+// Load .env from the cwd first, then from the repo the CLI is installed in.
+// The repo fallback matters for scheduled jobs (cron/launchd run without
+// cd-ing into the repo); cwd wins on conflicts, real env vars win over both.
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const fromShell = Boolean(process.env.XBM_HOME);
+dotenv.config({
+  path: [path.join(process.cwd(), '.env'), path.join(repoRoot, '.env')],
+  quiet: true,
+});
 
 const home = process.env.XBM_HOME || path.join(os.homedir(), '.xmarks');
+
+/** How the active home directory was chosen — surfaced by `xbm home`. */
+export const homeSource = fromShell
+  ? 'XBM_HOME environment variable'
+  : process.env.XBM_HOME
+    ? 'XBM_HOME from a .env file'
+    : 'default (~/.xmarks)';
 
 export const paths = {
   home,

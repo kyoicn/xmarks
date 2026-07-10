@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { Command, InvalidArgumentError } from 'commander';
-import { accountPaths, listAccounts, paths, type AccountPaths } from './config';
+import { accountPaths, listAccounts, paths, homeSource, type AccountPaths } from './config';
 import { loadStore, saveStore, upsert, getNew, getAll, markAnalyzed } from './store';
 import { runLogin, runCapture, parseSince, NotLoggedInError } from './capture/capture';
 import { clusterHeuristic } from './analyze/heuristic';
@@ -17,7 +17,7 @@ const program = new Command();
 program
   .name('xbm')
   .description('Capture, organize, and summarize your X (Twitter) bookmarks — no paid API.')
-  .version('0.3.0');
+  .version('0.4.0');
 
 const intArg = (v: string): number => {
   const n = parseInt(v, 10);
@@ -198,6 +198,18 @@ program
       const total = Object.keys(store.bookmarks).length;
       console.log(`@${ap.handle}  ${total} bookmarks, ${getNew(store).length} awaiting analysis  (${ap.root})`);
     }
+  });
+
+program
+  .command('home')
+  .description('Print the resolved data directory and how it was chosen.')
+  .action(() => {
+    console.log(`Home:   ${paths.home}`);
+    console.log(`Source: ${homeSource}`);
+    const n = listAccounts().length;
+    console.log(
+      `Status: ${fs.existsSync(paths.home) ? `exists — ${n} account${n === 1 ? '' : 's'}` : 'not created yet'}`,
+    );
   });
 
 program

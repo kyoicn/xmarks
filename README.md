@@ -64,6 +64,7 @@ logged-in account.
 | `xbm stats` | Totals, backlog, top authors and domains. |
 | `xbm accounts` | List logged-in accounts and their store sizes. |
 | `xbm reset [--data] [--yes]` | Restore a clean state: delete everything, one account (`--account`), or data only (`--data` keeps logins). Confirms before deleting. |
+| `xbm home` | Print the active data directory and how it was resolved. |
 
 ### Capture bounds
 
@@ -130,6 +131,13 @@ you're back.
         ├── digests/YYYY-MM-DD.md
         └── index.html   # the dashboard
 ```
+
+The home directory resolves in this order: `XBM_HOME` environment variable →
+`.env` in the current directory → `.env` in the xmarks repo → `~/.xmarks`.
+The repo fallback means an `XBM_HOME` set in the repo's `.env` also applies to
+scheduled jobs, which run without cd-ing into the repo. `xbm home` shows what
+resolved and why. To relocate your data permanently, set `XBM_HOME` in your
+shell profile (or symlink `~/.xmarks` to the new location) and move the folder.
 
 `store.json` schema per bookmark: `id`, `text`, `author`, `author_name`,
 `created_at`, `url`, `links[]`, `media[]`, `likes`, `retweets`,
