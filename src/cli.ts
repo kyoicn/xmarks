@@ -208,7 +208,7 @@ program
       markAnalyzed(store, topicsById);
       saveStore(store, ap.store);
 
-      const dashboard = writeDashboard(store, ap.dashboard, ap.handle);
+      const dashboard = writeDashboard(store, ap);
       log.ok(`${t}Digest:    ${digest}`);
       log.ok(`${t}Dashboard: ${dashboard}`);
     }
@@ -222,7 +222,7 @@ program
   .action((opts: { account?: string; open?: boolean }) => {
     const accounts = resolveAccounts(opts.account);
     for (const ap of accounts) {
-      const file = writeDashboard(loadStore(ap.store), ap.dashboard, ap.handle);
+      const file = writeDashboard(loadStore(ap.store), ap);
       log.ok(`${tag(ap, accounts.length > 1)}Dashboard written to ${file}`);
       if (opts.open) openInBrowser(file);
     }
