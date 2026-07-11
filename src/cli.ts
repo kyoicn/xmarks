@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import readline from 'node:readline/promises';
 import { Command, InvalidArgumentError } from 'commander';
-import { accountPaths, listAccounts, paths, homeSource, type AccountPaths } from './config';
+import { accountPaths, listAccounts, paths, homeSource, repoRoot, type AccountPaths } from './config';
 import { loadStore, saveStore, upsert, getNew, getAll, markAnalyzed, setAnalyzed } from './store';
 import { runLogin, runCapture, parseSince, NotLoggedInError } from './capture/capture';
 import { clusterHeuristic } from './analyze/heuristic';
@@ -18,7 +20,7 @@ const program = new Command();
 program
   .name('xmarks')
   .description('Capture, organize, and summarize your X (Twitter) bookmarks — no paid API.')
-  .version('0.6.0');
+  .version('0.1.0');
 
 const intArg = (v: string): number => {
   const n = parseInt(v, 10);
@@ -244,6 +246,26 @@ program
       marked += n;
     }
     log.ok(`Marked ${marked} bookmark${marked === 1 ? '' : 's'} as ${opts.undo ? 'new' : 'analyzed'}${opts.topic ? ` (topic: ${opts.topic})` : ''}.`);
+  });
+
+const skill = program
+  .command('skill')
+  .description('Manage the Claude Code skill that ships with xmarks.');
+
+skill
+  .command('install')
+  .description('Install the skill globally (~/.claude/skills/xmarks) so "analyze my bookmarks" works from any directory.')
+  .action(() => {
+    const src = path.join(repoRoot, '.claude', 'skills', 'xmarks');
+    if (!fs.existsSync(path.join(src, 'SKILL.md'))) {
+      throw new Error(`Skill source not found at ${src}`);
+    }
+    const dest = path.join(os.homedir(), '.claude', 'skills', 'xmarks');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.cpSync(src, dest, { recursive: true });
+    log.ok(`Skill installed to ${dest}`);
+    log.info('New Claude Code sessions anywhere can now capture/analyze your bookmarks.');
   });
 
 program

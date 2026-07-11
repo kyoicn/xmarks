@@ -7,7 +7,8 @@ import dotenv from 'dotenv';
 // Load .env from the cwd first, then from the repo the CLI is installed in.
 // The repo fallback matters for scheduled jobs (cron/launchd run without
 // cd-ing into the repo); cwd wins on conflicts, real env vars win over both.
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** Root of the xmarks installation (git clone or npm package dir). */
+export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fromShell = Boolean(process.env.XMARKS_HOME);
 dotenv.config({
   path: [path.join(process.cwd(), '.env'), path.join(repoRoot, '.env')],

@@ -96,8 +96,10 @@ CLI, etc. No API key needed by xmarks itself. The contract:
 
 For **Claude Code**, this ships as a project skill
 (`.claude/skills/xmarks/SKILL.md`) — open a session in this repo and say
-"analyze my new bookmarks". For other agents, the same instructions are in
-[`AGENTS.md`](AGENTS.md).
+"analyze my new bookmarks". To use it from **any** directory (or after an
+npm install, where there is no repo), run `xmarks skill install` once — it
+copies the skill to `~/.claude/skills/xmarks`. For other agents, the same
+instructions are in [`AGENTS.md`](AGENTS.md).
 
 ### Built-in analyze (fallback)
 

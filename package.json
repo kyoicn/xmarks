@@ -1,6 +1,6 @@
 {
   "name": "xmarks",
-  "version": "0.6.0",
+  "version": "0.1.0",
   "description": "Capture, organize, and summarize your X (Twitter) bookmarks — no paid API required.",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,9 @@
     "xmarks": "dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    ".claude",
+    "AGENTS.md"
   ],
   "engines": {
     "node": ">=20"
