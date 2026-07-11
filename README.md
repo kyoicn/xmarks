@@ -106,12 +106,26 @@ The contract (full version in [`AGENTS.md`](AGENTS.md)):
    so the next session only sees genuinely new ones, and topics become
    filter chips in the dashboard.
 
-For **Claude Code**, this ships as a project skill
-(`.claude/skills/xmarks/SKILL.md`) — open a session in this repo and say
-"analyze my new bookmarks". To use it from **any** directory (or after an
-npm install, where there is no repo), run `xmarks skill install` once — it
-copies the skill to `~/.claude/skills/xmarks`. For other agents, the same
-instructions are in [`AGENTS.md`](AGENTS.md).
+### Installing the skill
+
+The skill ships in the repo at `skills/xmarks/SKILL.md` (canonical) and
+`.claude/skills/xmarks/SKILL.md` (so **Claude Code** auto-loads it when you
+open a session in the repo — just say "analyze my new bookmarks"). To use it
+from **any** directory or agent:
+
+```sh
+# From an xmarks checkout or npm install:
+xmarks skill install            # installs for Claude Code + Antigravity
+xmarks skill install --target claude        # just one agent
+
+# Or with the standalone skills manager (no xmarks install needed):
+npx skills add kyoicn/xmarks
+```
+
+`xmarks skill install` copies the skill to each agent's global skills dir —
+`~/.claude/skills/xmarks` (Claude Code) and `~/.gemini/config/skills/xmarks`
+(Antigravity / agy CLI + IDE). For any other agent, the same instructions are
+in [`AGENTS.md`](AGENTS.md).
 
 ### Built-in analyze (fallback)
 

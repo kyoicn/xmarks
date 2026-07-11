@@ -327,22 +327,45 @@ program
 
 const skill = program
   .command('skill')
-  .description('Manage the Claude Code skill that ships with xmarks.');
+  .description('Manage the agent skill that ships with xmarks.');
+
+/** Global skill directories per agent CLI. */
+const SKILL_TARGETS: Record<string, string> = {
+  claude: path.join(os.homedir(), '.claude', 'skills', 'xmarks'),
+  antigravity: path.join(os.homedir(), '.gemini', 'config', 'skills', 'xmarks'),
+};
 
 skill
   .command('install')
-  .description('Install the skill globally (~/.claude/skills/xmarks) so "analyze my bookmarks" works from any directory.')
-  .action(() => {
-    const src = path.join(repoRoot, '.claude', 'skills', 'xmarks');
-    if (!fs.existsSync(path.join(src, 'SKILL.md'))) {
-      throw new Error(`Skill source not found at ${src}`);
+  .description('Install the skill globally so "analyze my bookmarks" works from any directory (Claude Code + Antigravity).')
+  .option('--target <agents>', 'comma-separated: claude, antigravity (default: all)')
+  .action((opts: { target?: string }) => {
+    const src = [path.join(repoRoot, 'skills', 'xmarks'), path.join(repoRoot, '.claude', 'skills', 'xmarks')].find(
+      (p) => fs.existsSync(path.join(p, 'SKILL.md')),
+    );
+    if (!src) throw new Error('Skill source not found in this xmarks install.');
+
+    const selected =
+      opts.target && opts.target !== 'all'
+        ? opts.target.split(',').map((s) => s.trim())
+        : Object.keys(SKILL_TARGETS);
+
+    let installed = 0;
+    for (const agent of selected) {
+      const dest = SKILL_TARGETS[agent];
+      if (!dest) {
+        log.warn(`Unknown target "${agent}" — known: ${Object.keys(SKILL_TARGETS).join(', ')}.`);
+        continue;
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.rmSync(dest, { recursive: true, force: true });
+      fs.cpSync(src, dest, { recursive: true });
+      log.ok(`[${agent}] installed to ${dest}`);
+      installed++;
     }
-    const dest = path.join(os.homedir(), '.claude', 'skills', 'xmarks');
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.rmSync(dest, { recursive: true, force: true });
-    fs.cpSync(src, dest, { recursive: true });
-    log.ok(`Skill installed to ${dest}`);
-    log.info('New Claude Code sessions anywhere can now capture/analyze your bookmarks.');
+    if (installed > 0) {
+      log.info('New agent sessions anywhere can now capture/analyze your bookmarks.');
+    }
   });
 
 program
