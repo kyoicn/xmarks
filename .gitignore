@@ -3,3 +3,6 @@ dist/
 .env
 *.local
 .DS_Store
+
+# internal working docs
+PLAN.md
