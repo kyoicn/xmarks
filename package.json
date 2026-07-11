@@ -4,6 +4,21 @@
   "description": "Capture, organize, and summarize your X (Twitter) bookmarks — no paid API required.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kyoicn/xmarks.git"
+  },
+  "homepage": "https://github.com/kyoicn/xmarks#readme",
+  "bugs": "https://github.com/kyoicn/xmarks/issues",
+  "keywords": [
+    "twitter",
+    "x",
+    "bookmarks",
+    "cli",
+    "playwright",
+    "archive",
+    "claude-code"
+  ],
   "bin": {
     "xmarks": "dist/cli.js"
   },
@@ -16,6 +31,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build",
     "build": "tsup",
     "dev": "tsx src/cli.ts",
     "typecheck": "tsc --noEmit",
