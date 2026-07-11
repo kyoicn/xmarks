@@ -108,15 +108,13 @@ The contract (full version in [`AGENTS.md`](AGENTS.md)):
 
 ### Installing the skill
 
-The skill ships in the repo at `skills/xmarks/SKILL.md` (canonical) and
-`.claude/skills/xmarks/SKILL.md` (so **Claude Code** auto-loads it when you
-open a session in the repo — just say "analyze my new bookmarks"). To use it
-from **any** directory or agent:
+The skill lives at `skills/xmarks/SKILL.md`. Install it globally so
+"analyze my new bookmarks" works from any directory:
 
 ```sh
 # From an xmarks checkout or npm install:
-xmarks skill install            # installs for Claude Code + Antigravity
-xmarks skill install --target claude        # just one agent
+xmarks skill install                  # installs for Claude Code + Antigravity
+xmarks skill install --target claude  # just one agent
 
 # Or with the standalone skills manager (no xmarks install needed):
 npx skills add kyoicn/xmarks

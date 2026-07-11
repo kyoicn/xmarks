@@ -46,5 +46,5 @@ For discussion requests ("brainstorm X", "how should I use Y"), read the
 matching notes first and ground the conversation in them; absorb missing
 material on demand.
 
-Claude Code users get these instructions as a skill
-(`.claude/skills/xmarks/SKILL.md`; `xmarks skill install` makes it global).
+Claude Code users get these instructions as a skill (`skills/xmarks/SKILL.md`);
+`xmarks skill install` installs it globally for Claude Code and Antigravity.
