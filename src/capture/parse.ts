@@ -51,6 +51,82 @@ function extractArticle(inner: any): { title: string; preview?: string } | undef
   return preview ? { title: art.title, preview } : { title: art.title };
 }
 
+/** Collect every string under draft-js-like rich text (X Article content_state). */
+function collectRichText(node: any, out: string[]): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectRichText(item, out);
+    return;
+  }
+  if (typeof node.text === 'string' && node.text.trim() !== '') out.push(node.text);
+  for (const key of Object.keys(node)) {
+    if (key === 'text') continue;
+    collectRichText(node[key], out);
+  }
+}
+
+export interface TweetDetailContent {
+  article_body?: string;
+  thread?: string[];
+  quoted_text?: string;
+}
+
+/**
+ * Extract deep content from a TweetDetail (single tweet page) response:
+ * the full X Article body, the author's self-thread continuation, and the
+ * quoted tweet's text. Same tolerant-walk philosophy as parseGraphql.
+ */
+export function parseTweetDetail(json: unknown, focalId: string): TweetDetailContent {
+  const out: TweetDetailContent = {};
+  const sameConvo: { id: string; text: string; author: string }[] = [];
+  let focalAuthor = '';
+  let quotedOfFocal: string | undefined;
+
+  const visit = (node: any): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+      return;
+    }
+    const inner = node.tweet && typeof node.tweet === 'object' ? node.tweet : node;
+    const legacy = inner.legacy;
+    if (legacy && typeof legacy.full_text === 'string') {
+      const id: string | undefined = inner.rest_id ?? legacy.id_str;
+      const { handle } = extractUser(inner);
+      if (id === focalId) {
+        focalAuthor = handle;
+        const art = inner.article?.article_results?.result ?? inner.article;
+        if (art) {
+          const parts: string[] = [];
+          collectRichText(art.content_state ?? art.contentState ?? art, parts);
+          const body = parts.join('\n').trim();
+          if (body.length > 80) out.article_body = body;
+        }
+        const q = inner.quoted_status_result?.result;
+        const qInner = q?.tweet ?? q;
+        if (typeof qInner?.legacy?.full_text === 'string') {
+          quotedOfFocal = qInner.legacy.full_text;
+        }
+      } else if (id) {
+        sameConvo.push({ id, text: legacy.full_text, author: handle });
+      }
+    }
+    for (const key of Object.keys(node)) visit(node[key]);
+  };
+
+  visit(json);
+  if (quotedOfFocal) out.quoted_text = quotedOfFocal;
+  if (focalAuthor) {
+    const thread = sameConvo
+      .filter((t) => t.author === focalAuthor && BigInt(t.id) > BigInt(focalId))
+      .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))
+      .map((t) => t.text)
+      .slice(0, 30);
+    if (thread.length > 0) out.thread = thread;
+  }
+  return out;
+}
+
 /**
  * Walk an X GraphQL response and extract every bookmarked tweet, wherever it
  * is nested. Deliberately schema-agnostic: any node carrying

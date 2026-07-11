@@ -65,3 +65,53 @@ describe('parseGraphql', () => {
     expect(parseGraphql({ data: { viewer: {} } })).toEqual([]);
   });
 });
+
+describe('parseTweetDetail', () => {
+  const detail = {
+    data: { threaded_conversation_with_injections_v2: { instructions: [{ entries: [
+      { content: { itemContent: { tweet_results: { result: {
+        rest_id: '100',
+        core: { user_results: { result: { legacy: { screen_name: 'alice', name: 'Alice' } } } },
+        article: { article_results: { result: {
+          title: 'Deep dive',
+          content_state: { blocks: [{ text: 'First paragraph of the article body.' }, { text: 'Second paragraph with more substance to pass the length check.' }] },
+        } } },
+        quoted_status_result: { result: {
+          rest_id: '50',
+          core: { user_results: { result: { legacy: { screen_name: 'bob' } } } },
+          legacy: { id_str: '50', full_text: 'the quoted wisdom' },
+        } },
+        legacy: { id_str: '100', full_text: 'thread start https://t.co/x', quoted_status_id_str: '50' },
+      } } } } },
+      { content: { itemContent: { tweet_results: { result: {
+        rest_id: '101',
+        core: { user_results: { result: { legacy: { screen_name: 'alice' } } } },
+        legacy: { id_str: '101', full_text: 'thread part 2' },
+      } } } } },
+      { content: { itemContent: { tweet_results: { result: {
+        rest_id: '102',
+        core: { user_results: { result: { legacy: { screen_name: 'randomreplier' } } } },
+        legacy: { id_str: '102', full_text: 'nice thread!' },
+      } } } } },
+      { content: { itemContent: { tweet_results: { result: {
+        rest_id: '103',
+        core: { user_results: { result: { legacy: { screen_name: 'alice' } } } },
+        legacy: { id_str: '103', full_text: 'thread part 3 / end' },
+      } } } } },
+    ] }] } },
+  };
+
+  it('extracts article body, self-thread, and quoted text', async () => {
+    const { parseTweetDetail } = await import('../src/capture/parse');
+    const c = parseTweetDetail(detail, '100');
+    expect(c.article_body).toContain('First paragraph');
+    expect(c.article_body).toContain('Second paragraph');
+    expect(c.thread).toEqual(['thread part 2', 'thread part 3 / end']);
+    expect(c.quoted_text).toBe('the quoted wisdom');
+  });
+
+  it('returns empty content for a plain tweet detail', async () => {
+    const { parseTweetDetail } = await import('../src/capture/parse');
+    expect(parseTweetDetail({ data: {} }, '100')).toEqual({});
+  });
+});

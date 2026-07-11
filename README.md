@@ -64,6 +64,8 @@ logged-in account.
 | `xmarks stats` | Totals, backlog, top authors and domains. |
 | `xmarks accounts` | List logged-in accounts and their store sizes. |
 | `xmarks mark [ids…] [--all] [--topic T] [--undo]` | Set the analyzed flag — the hand-off for external analysis tools. |
+| `xmarks enrich [ids…] [--max N]` | Fetch the content behind bookmarks (article bodies, threads, quoted tweets). Runs automatically for new bookmarks during capture (`--no-enrich` to skip). |
+| `xmarks notes` | List the knowledge notes analysis agents have written. |
 | `xmarks reset [--data] [--yes]` | Restore a clean state: delete everything, one account (`--account`), or data only (`--data` keeps logins). Confirms before deleting. |
 | `xmarks home` | Print the active data directory and how it was resolved. |
 
@@ -86,13 +88,23 @@ logged-in account.
 ## Analyzing with your AI agent (recommended)
 
 The best analysis layer is the AI agent you already use — Claude Code, Gemini
-CLI, etc. No API key needed by xmarks itself. The contract:
+CLI, etc. No API key needed by xmarks itself. And it's built for **knowledge
+absorption, not inventory**: capture auto-enriches every new bookmark with
+the content behind it (full X Article bodies, self-threads, quoted tweets —
+`xmarks enrich` backfills older ones), so the agent can actually *read* what
+you saved, synthesize it, and persist the knowledge as notes
+(`accounts/<handle>/notes/*.md`, listed by `xmarks notes`) that later
+sessions load when you want to discuss or build on a topic.
 
-1. Agent reads `xmarks list --new --json` (unanalyzed bookmarks, keyed by account).
-2. Agent clusters and summarizes them however you like.
-3. Agent records what it processed: `xmarks mark <ids…> --topic "<topic>"`
-   (or `xmarks mark --all`), so the next session only sees genuinely new ones,
-   and topics become filter chips in the dashboard.
+The contract (full version in [`AGENTS.md`](AGENTS.md)):
+
+1. Agent reads `xmarks list --new --json` (or a topic slice), including the
+   enriched `content` and any external links worth following.
+2. Agent synthesizes a knowledge brief — the ideas, not category counts —
+   and writes/updates a note under `notes/`.
+3. Agent records what it processed: `xmarks mark <ids…> --topic "<topic>"`,
+   so the next session only sees genuinely new ones, and topics become
+   filter chips in the dashboard.
 
 For **Claude Code**, this ships as a project skill
 (`.claude/skills/xmarks/SKILL.md`) — open a session in this repo and say

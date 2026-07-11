@@ -6,7 +6,8 @@ import readline from 'node:readline/promises';
 import { Command, InvalidArgumentError } from 'commander';
 import { accountPaths, listAccounts, paths, homeSource, repoRoot, type AccountPaths } from './config';
 import { loadStore, saveStore, upsert, getNew, getAll, markAnalyzed, setAnalyzed } from './store';
-import { runLogin, runCapture, parseSince, NotLoggedInError } from './capture/capture';
+import { runLogin, runCapture, runEnrich, parseSince, NotLoggedInError } from './capture/capture';
+import type { Bookmark as BookmarkT, Store as StoreT } from './types';
 import { clusterHeuristic } from './analyze/heuristic';
 import { clusterLLM } from './analyze/llm';
 import { writeDigest } from './output/digest';
@@ -52,6 +53,25 @@ function resolveAccounts(flag?: string): AccountPaths[] {
 
 const tag = (ap: AccountPaths, multi: boolean) => (multi ? `[@${ap.handle}] ` : '');
 
+/** Enrich the given bookmarks and merge the results into the store (saved). */
+async function enrichInto(
+  ap: AccountPaths,
+  store: StoreT,
+  targets: BookmarkT[],
+  headful?: boolean,
+): Promise<number> {
+  const results = await runEnrich(ap, targets, { headful });
+  let deeper = 0;
+  for (const [id, content] of results) {
+    const b = store.bookmarks[id];
+    if (!b) continue;
+    b.content = content;
+    if (content.article_body || content.thread || content.quoted_text) deeper++;
+  }
+  if (results.size > 0) saveStore(store, ap.store);
+  return deeper;
+}
+
 program
   .command('login')
   .description('Open a browser window to log in to X; the session is filed per handle.')
@@ -67,8 +87,9 @@ program
   .option('--max <n>', 'capture at most this many NEW bookmarks (already-captured ones are skipped, not counted)', intArg)
   .option('--since <when>', 'only tweets created after this (7d, 24h, 2026-06-01 — see README caveat)', sinceArg)
   .option('--full', 'rescan the whole list instead of stopping at known bookmarks')
+  .option('--no-enrich', 'skip fetching content behind new bookmarks (articles, threads)')
   .option('--headful', 'show the browser window (useful for debugging)')
-  .action(async (opts: { account?: string; max?: number; since?: Date; full?: boolean; headful?: boolean }) => {
+  .action(async (opts: { account?: string; max?: number; since?: Date; full?: boolean; enrich?: boolean; headful?: boolean }) => {
     const accounts = resolveAccounts(opts.account);
     const multi = accounts.length > 1;
     for (const ap of accounts) {
@@ -93,6 +114,12 @@ program
               : `   new bookmarks' tweet dates: ${fmt(dates[0])} → ${fmt(dates[dates.length - 1])}`,
           );
         }
+        if (opts.enrich !== false && added > 0) {
+          const targets = fresh.map((tw) => store.bookmarks[tw.id]).filter(Boolean);
+          log.info(`${t}Enriching ${targets.length} new bookmark${targets.length === 1 ? '' : 's'}…`);
+          const deeper = await enrichInto(ap, store, targets, opts.headful);
+          log.ok(`${t}Enriched — ${deeper} carried deeper content (articles/threads/quotes).`);
+        }
       } catch (err) {
         if (err instanceof NotLoggedInError) {
           log.error(`${t}${err.message}`);
@@ -100,6 +127,56 @@ program
         } else {
           throw err;
         }
+      }
+    }
+  });
+
+program
+  .command('enrich')
+  .description('Fetch the content behind bookmarks (article bodies, threads, quoted tweets) into the store.')
+  .argument('[ids...]', 'specific tweet ids (default: every bookmark not yet enriched)')
+  .option('--account <handle>', 'only this account (default: all)')
+  .option('--max <n>', 'enrich at most this many per account', intArg)
+  .option('--headful', 'show the browser window')
+  .action(async (ids: string[], opts: { account?: string; max?: number; headful?: boolean }) => {
+    const accounts = resolveAccounts(opts.account);
+    const multi = accounts.length > 1;
+    for (const ap of accounts) {
+      const t = tag(ap, multi);
+      const store = loadStore(ap.store);
+      let targets = ids.length > 0
+        ? ids.map((id) => store.bookmarks[id]).filter((b): b is BookmarkT => Boolean(b))
+        : Object.values(store.bookmarks).filter((b) => !b.content);
+      if (opts.max !== undefined) targets = targets.slice(0, opts.max);
+      if (targets.length === 0) {
+        log.info(`${t}Nothing to enrich — all bookmarks already have content.`);
+        continue;
+      }
+      log.info(`${t}Enriching ${targets.length} bookmark${targets.length === 1 ? '' : 's'} (~${Math.ceil(targets.length * 4 / 60)} min)…`);
+      const deeper = await enrichInto(ap, store, targets, opts.headful);
+      log.ok(`${t}Done — ${deeper} carried deeper content (articles/threads/quotes).`);
+    }
+  });
+
+program
+  .command('notes')
+  .description('List knowledge notes written by analysis agents.')
+  .option('--account <handle>', 'only this account (default: all)')
+  .action((opts: { account?: string }) => {
+    const accounts = resolveAccounts(opts.account);
+    for (const ap of accounts) {
+      if (accounts.length > 1) console.log(`— @${ap.handle} —`);
+      const files = fs.existsSync(ap.notes)
+        ? fs.readdirSync(ap.notes).filter((f) => f.endsWith('.md')).sort()
+        : [];
+      if (files.length === 0) {
+        log.info(`No notes yet — agents write them to ${ap.notes}/`);
+        continue;
+      }
+      for (const f of files) {
+        const full = path.join(ap.notes, f);
+        const updated = fs.statSync(full).mtime.toISOString().slice(0, 10);
+        console.log(`${f}  (updated ${updated})  ${full}`);
       }
     }
   });

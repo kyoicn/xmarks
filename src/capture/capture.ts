@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import type { Page } from 'playwright';
 import { launchBrowser } from './browser';
-import { parseGraphql } from './parse';
+import { parseGraphql, parseTweetDetail, type TweetDetailContent } from './parse';
 import { accountPaths, paths, BOOKMARKS_URL, type AccountPaths } from '../config';
 import { log } from '../util/log';
-import type { ParsedTweet } from '../types';
+import type { Bookmark, ParsedTweet } from '../types';
 
 export class NotLoggedInError extends Error {
   constructor() {
@@ -254,6 +254,61 @@ export async function runCapture(account: AccountPaths, opts: CaptureOptions): P
   } finally {
     await ctx.close();
   }
+}
+
+/**
+ * Visit each bookmark's tweet page with the saved session and extract the
+ * content behind it (X Article body, self-thread continuation, quoted text)
+ * from the TweetDetail GraphQL response. Returns id → content; an entry with
+ * only `enriched_at` means the page was visited and held nothing deeper —
+ * that's the norm for plain single tweets.
+ */
+export async function runEnrich(
+  account: AccountPaths,
+  targets: Pick<Bookmark, 'id' | 'url'>[],
+  opts: { headful?: boolean } = {},
+): Promise<Map<string, NonNullable<Bookmark['content']>>> {
+  const results = new Map<string, NonNullable<Bookmark['content']>>();
+  if (targets.length === 0) return results;
+
+  const ctx = await launchBrowser(account.profile, { headless: !opts.headful });
+  try {
+    const page = await ctx.newPage();
+    const buffers: unknown[] = [];
+    page.on('response', (res) => {
+      if (!/\/graphql\/[^/]+\/TweetDetail/i.test(res.url())) return;
+      res
+        .json()
+        .then((body) => buffers.push(body))
+        .catch(() => {});
+    });
+
+    let done = 0;
+    for (const t of targets) {
+      buffers.length = 0;
+      try {
+        await page.goto(t.url, { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(3500);
+      } catch {
+        continue; // navigation hiccup — skip, retryable on a future run
+      }
+      if (LOGIN_URL_RE.test(page.url())) throw new NotLoggedInError();
+
+      const merged: TweetDetailContent = {};
+      for (const body of buffers.splice(0)) {
+        const c = parseTweetDetail(body, t.id);
+        merged.article_body = merged.article_body ?? c.article_body;
+        merged.thread = merged.thread ?? c.thread;
+        merged.quoted_text = merged.quoted_text ?? c.quoted_text;
+      }
+      results.set(t.id, { ...merged, enriched_at: new Date().toISOString() });
+      done++;
+      if (done % 10 === 0) log.info(`Enriched ${done}/${targets.length}…`);
+    }
+  } finally {
+    await ctx.close();
+  }
+  return results;
 }
 
 function isLoggedInDom(html: string): boolean {

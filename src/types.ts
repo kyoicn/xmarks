@@ -21,6 +21,16 @@ export interface Bookmark {
   /** Present when the tweet quotes another tweet. */
   quoted_id?: string;
   quoted_url?: string;
+  /** Filled by enrich: the content behind the bookmark, fetched with the session. */
+  content?: {
+    /** Full body text of an X Article. */
+    article_body?: string;
+    /** Follow-up tweets when the bookmark starts a self-thread. */
+    thread?: string[];
+    /** Text of the quoted tweet, if any. */
+    quoted_text?: string;
+    enriched_at: string;
+  };
   likes: number;
   retweets: number;
   captured_at: string;

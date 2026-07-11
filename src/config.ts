@@ -38,6 +38,8 @@ export interface AccountPaths {
   store: string;
   dashboard: string;
   digests: string;
+  /** Knowledge notes written by analysis agents (see SKILL.md / AGENTS.md). */
+  notes: string;
 }
 
 export function normalizeHandle(handle: string): string {
@@ -55,6 +57,7 @@ export function accountPaths(handle: string): AccountPaths {
     store: path.join(root, 'store.json'),
     dashboard: path.join(root, 'index.html'),
     digests: path.join(root, 'digests'),
+    notes: path.join(root, 'notes'),
   };
 }
 

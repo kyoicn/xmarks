@@ -1,48 +1,88 @@
 ---
 name: xmarks
-description: Capture, browse, analyze, and organize the user's X (Twitter) bookmarks with the xmarks CLI. Use when the user asks to fetch/capture their bookmarks, analyze or summarize their bookmarks, or asks what they've been saving on X/Twitter.
+description: Read, deeply understand, and discuss the user's X (Twitter) bookmarks with the xmarks CLI. Use when the user asks to capture bookmarks, read/analyze/absorb what they've saved, or wants to discuss/brainstorm topics from their bookmarks.
 ---
 
-# xmarks — X bookmarks capture & analysis
+# xmarks — bookmark knowledge, not bookmark inventory
 
-The repo root contains the `xmarks` CLI (run as `node dist/cli.js <command>` from
-the repo, or `xmarks` if linked). Data lives outside the repo — `node dist/cli.js home`
-prints where. Multiple X accounts are supported; commands run across all of
-them unless `--account <handle>` is given.
+The user bookmarks things on X to **learn from them later**. Your job is to be
+that "later": read the material, synthesize the knowledge, keep it loaded for
+ongoing discussion. **Counting bookmarks per category is never the
+deliverable.**
 
-## Commands you'll use
+Run commands as `node dist/cli.js <cmd>` from the repo (or `xmarks <cmd>` if
+linked). `xmarks home` prints where data lives. Multi-account: commands run
+across all accounts unless `--account <handle>` is given.
 
-| Command | Purpose |
-|---|---|
-| `node dist/cli.js capture` | Fetch new bookmarks with the saved session (headless; stops at known bookmarks). |
-| `node dist/cli.js list --new --json` | All not-yet-analyzed bookmarks as JSON, keyed by account handle. |
-| `node dist/cli.js list --json` | Everything, same shape. |
-| `node dist/cli.js mark <ids...> --topic "<topic>"` | Mark bookmarks analyzed and record their topic. |
-| `node dist/cli.js mark --all` | Mark everything awaiting analysis as done. |
-| `node dist/cli.js dashboard` | Rebuild the HTML dashboard (shows topics as filter chips). |
-| `node dist/cli.js stats` / `accounts` | Counts and account overview. |
+## Data model
 
-Bookmark JSON fields: `id`, `text`, `author`, `author_name`, `created_at`
-(tweet date, ISO), `url`, `links[]`, `media[]` (`{type, thumb, video_url?,
-duration_ms?}`), `article?` (`{title, preview}` for X long-form articles),
-`quoted_id?`/`quoted_url?`, `likes`, `retweets`, `analyzed`, `topics[]`.
+`list --json` / `list --new --json` → bookmarks keyed by account. Fields:
+`id`, `text`, `author`, `created_at`, `url`, `links[]`, `media[]`
+(`{type, thumb, video_url?, duration_ms?}`), `article?` (`{title, preview}`),
+`quoted_id?`/`quoted_url?`, `analyzed`, `topics[]`, and — after enrichment —
+`content?` (`{article_body?, thread?[], quoted_text?, enriched_at}`).
 
-## Analysis workflow
+`capture` fetches new bookmarks AND auto-enriches them (fetches X Article
+bodies, self-threads, quoted text — those sit behind the user's login, so only
+the CLI can get them). If you meet bookmarks without `content`, run
+`xmarks enrich <ids…>` (or bare `enrich` to backfill everything missing).
 
-When asked to analyze/summarize/organize bookmarks:
+Knowledge notes live in `<account root>/notes/*.md` (`xmarks notes` lists
+them; `xmarks home` + `accounts` give the root).
 
-1. (Optional, if the user wants fresh data) run `capture` first.
-2. Read `list --new --json`. If empty, say so and stop.
-3. Cluster the bookmarks into coherent topics (aim for 3–12; judge by content,
-   links, and article titles — not just authors). For each topic write a short
-   summary of what was saved and why it might matter.
-4. Deliver the digest to the user (in chat, or as a Markdown file if asked).
-   Link each bookmark by its `url`. Note: `text` for articles/media-only
-   tweets is often just a t.co link — use `article.title` and media info.
-5. Record state: for each cluster run
-   `node dist/cli.js mark <ids of that cluster> --topic "<topic name>"`.
-   This removes them from `list --new` and makes topics filterable in the
-   dashboard. Then run `dashboard` to refresh it.
+## What the user's words mean
 
-Deep-dives ("what have I saved about X?", "summarize the linked articles")
-work the same way but read `list --json` (everything) and skip step 5.
+The user speaks naturally — map intent, never ask them to name a mode:
+
+- **"capture / fetch my bookmarks"** → run `capture`, report what's new.
+- **"read / analyze / deep dive / absorb / what did I save about X"** →
+  **Absorb** (below). This is the default for anything analysis-shaped.
+- **"let's discuss / brainstorm / how do I use X (from my bookmarks)"** →
+  read the matching note(s) in `notes/` first; if none exists, Absorb first,
+  then engage in the discussion as the actual deliverable.
+- **"tag / organize my bookmarks"** (or a huge untagged backlog blocks topic
+  selection) → quick triage: cluster, `mark <ids…> --topic "<t>"`, done in
+  one pass, no prose report needed beyond a line or two.
+
+## Absorb — the core workflow
+
+1. **Scope.** A topic ("loop engineering"), a timeframe, or the new-since-
+   last-time delta. If the scope exceeds ~25 bookmarks, don't shallow-read
+   everything — tell the user what's there in one sentence and either pick
+   the most valuable subset (by engagement, depth of content, recency) or ask
+   which slice to go deep on.
+2. **Gather.** Ensure the scoped bookmarks have `content` (run `enrich` on
+   the missing ones). Then actually read: tweet text, `content.article_body`,
+   `content.thread`, `content.quoted_text`. Follow the `links[]` that matter
+   with your web tools (GitHub READMEs, blog posts). For images that carry
+   information (diagrams, config screenshots), download (`curl -o`) and view
+   them — you are multimodal. Videos: no transcripts yet — read the
+   surrounding text and say so when a video is central to the topic.
+3. **Synthesize knowledge, not summaries.** The brief should teach:
+   - The core ideas the sources collectively make, in your own structure —
+     not one paragraph per bookmark.
+   - Where sources disagree or complement each other.
+   - What's actionable for THIS user (check `notes/` and conversation for
+     their context), concretely.
+   - Open questions worth exploring next.
+   - Cite bookmarks inline by linking their `url`.
+4. **Persist.** Write/update `notes/<topic-slug>.md` (create the dir if
+   needed) with frontmatter (`topic`, `updated`, `source_ids`) and the
+   synthesis. **Update** an existing note when absorbing new material on the
+   same topic — merge, don't duplicate, and keep its open-questions list
+   current. The note is what future sessions load, so write it to be read
+   cold.
+5. **Bookkeep.** `mark <ids…> --topic "<topic>"` for anything not yet
+   analyzed, and rebuild `dashboard`. Silent hygiene — one line at most.
+
+Deliver the brief in chat; mention the note path so the user knows it
+persists.
+
+## Discussion — the payoff
+
+When the user wants to think WITH their bookmarks (apply an idea, brainstorm
+a direction, "should I build this?"), the notes are your context: read the
+relevant ones, ground your contributions in what they saved (cite the
+sources), and bring your own knowledge to fill gaps — but distinguish "your
+bookmarks say" from "I'd add". Append significant new conclusions from the
+discussion to the note's open-questions/decisions section.
