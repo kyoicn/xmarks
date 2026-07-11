@@ -131,6 +131,26 @@ const TEMPLATE = `<!doctype html>
   .hidden { display: none !important; }
 
   /* Knowledge */
+  #knowledge { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; align-items: start; }
+  #note-nav { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .nav-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; cursor: pointer; text-align: left; color: var(--text); font: inherit; }
+  .nav-item:hover { border-color: var(--accent); }
+  .nav-item.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .nav-item .nt { font-weight: 600; font-size: 14px; }
+  .nav-item .nm { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .nav-item .nb { display: inline-block; background: var(--warn-bg); color: var(--warn-text);
+    font-size: 11px; border-radius: 999px; padding: 1px 8px; margin-top: 4px; }
+  #note-view { min-width: 0; }
+  .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+  .toc a { background: var(--chip); color: var(--text); text-decoration: none;
+    font-size: 12px; border-radius: 999px; padding: 3px 10px; }
+  .toc a:hover { background: var(--chip-on); color: #fff; }
+  @media (max-width: 720px) {
+    #knowledge { grid-template-columns: 1fr; }
+    #note-nav { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+    .nav-item { flex: 0 0 auto; max-width: 230px; }
+  }
   .note { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
     padding: 20px 24px; margin-bottom: 18px; }
   .note-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -205,7 +225,10 @@ const TEMPLATE = `<!doctype html>
   </div>
 </header>
 <main>
-  <section id="knowledge"></section>
+  <section id="knowledge">
+    <nav id="note-nav"></nav>
+    <div id="note-view"></div>
+  </section>
   <section id="library">
     <div id="chips"></div>
     <div id="grid"></div>
@@ -216,10 +239,14 @@ const TEMPLATE = `<!doctype html>
 var DATA = JSON.parse(document.getElementById('data').textContent);
 var byId = {};
 DATA.bookmarks.forEach(function (b) { byId[b.id] = b; });
-var state = { q: '', author: '', topic: '', sort: 'date', tab: 'knowledge' };
+var state = { q: '', author: '', topic: '', sort: 'date', tab: 'knowledge', note: '' };
 if (DATA.notes.length === 0) state.tab = 'library';
-if (location.hash === '#library') state.tab = 'library';
-if (location.hash === '#knowledge') state.tab = 'knowledge';
+var h = decodeURIComponent(location.hash.slice(1));
+if (h === 'library') state.tab = 'library';
+else if (h.indexOf('knowledge') === 0) {
+  state.tab = 'knowledge';
+  if (h.indexOf('knowledge/') === 0) state.note = h.slice('knowledge/'.length);
+}
 var $ = function (id) { return document.getElementById(id); };
 
 function esc(s) {
@@ -290,30 +317,78 @@ function srcRow(b) {
     '<a href="' + esc(b.url) + '" target="_blank" rel="noopener">' + esc(b.author || '@?') + '</a> ' +
     esc(t) + '</div>';
 }
+function noteBySlug(slug) {
+  for (var i = 0; i < DATA.notes.length; i++) if (DATA.notes[i].slug === slug) return DATA.notes[i];
+  return null;
+}
 function renderKnowledge() {
-  var el = $('knowledge');
+  var nav = $('note-nav'), view = $('note-view');
   if (DATA.notes.length === 0) {
-    el.innerHTML = '<div id="empty-knowledge">No knowledge notes yet.<br><br>' +
+    nav.innerHTML = '';
+    view.innerHTML = '<div id="empty-knowledge">No knowledge notes yet.<br><br>' +
       'Ask your agent to <code>read my bookmarks about &lt;topic&gt;</code> — the synthesis lands here.</div>';
     return;
   }
   var q = state.q.toLowerCase();
-  var html = '';
-  DATA.notes.forEach(function (n) {
-    if (q && (n.topic + ' ' + n.markdown).toLowerCase().indexOf(q) === -1) return;
-    var sources = n.source_ids.map(function (id) { return byId[id]; }).filter(Boolean);
-    html += '<article class="note">' +
-      '<div class="note-head"><h2>' + esc(n.topic) + '</h2>' +
-      '<span class="when">updated ' + esc(n.updated) + '</span>' +
-      (n.stale_extra > 0 ? '<span class="badge">⚠ ' + n.stale_extra + ' newer bookmark' + (n.stale_extra === 1 ? '' : 's') + ' not yet absorbed</span>' : '') +
-      '</div>' +
-      '<div class="note-body">' + mdSafe(n.markdown) + '</div>' +
-      (sources.length ? '<details class="sources"><summary>' + sources.length + ' source bookmark' + (sources.length === 1 ? '' : 's') + '</summary>' +
-        sources.map(srcRow).join('') + '</details>' : '') +
-      '</article>';
+  var filtered = DATA.notes.filter(function (n) {
+    return !q || (n.topic + ' ' + n.markdown).toLowerCase().indexOf(q) !== -1;
   });
-  el.innerHTML = html || '<div id="empty-knowledge">No notes match your search.</div>';
+  if (filtered.length === 0) {
+    nav.innerHTML = '';
+    view.innerHTML = '<div id="empty-knowledge">No notes match your search.</div>';
+    return;
+  }
+  if (!filtered.some(function (n) { return n.slug === state.note; })) state.note = filtered[0].slug;
+
+  nav.innerHTML = filtered.map(function (n) {
+    var sources = n.source_ids.filter(function (id) { return byId[id]; }).length;
+    return '<button class="nav-item' + (n.slug === state.note ? ' on' : '') + '" data-slug="' + esc(n.slug) + '">' +
+      '<div class="nt">' + esc(n.topic) + '</div>' +
+      '<div class="nm">' + esc(n.updated) + ' · ' + sources + ' source' + (sources === 1 ? '' : 's') + '</div>' +
+      (n.stale_extra > 0 ? '<span class="nb">⚠ ' + n.stale_extra + ' new</span>' : '') +
+      '</button>';
+  }).join('');
+
+  var n = noteBySlug(state.note);
+  var sources = n.source_ids.map(function (id) { return byId[id]; }).filter(Boolean);
+  view.innerHTML = '<article class="note">' +
+    '<div class="note-head"><h2>' + esc(n.topic) + '</h2>' +
+    '<span class="when">updated ' + esc(n.updated) + '</span>' +
+    (n.stale_extra > 0 ? '<span class="badge">⚠ ' + n.stale_extra + ' newer bookmark' + (n.stale_extra === 1 ? '' : 's') + ' not yet absorbed</span>' : '') +
+    '</div>' +
+    '<div class="toc"></div>' +
+    '<div class="note-body">' + mdSafe(n.markdown) + '</div>' +
+    (sources.length ? '<details class="sources"><summary>' + sources.length + ' source bookmark' + (sources.length === 1 ? '' : 's') + '</summary>' +
+      sources.map(srcRow).join('') + '</details>' : '') +
+    '</article>';
+
+  // In-note section jumper from its h2 headings.
+  var heads = view.querySelectorAll('.note-body h2');
+  var toc = view.querySelector('.toc');
+  if (heads.length >= 2) {
+    var links = '';
+    heads.forEach(function (hd, i) {
+      hd.id = 'sec-' + i;
+      links += '<a href="#" data-sec="sec-' + i + '">' + hd.textContent + '</a>';
+    });
+    toc.innerHTML = links;
+    toc.addEventListener('click', function (e) {
+      var sec = e.target.dataset && e.target.dataset.sec;
+      if (!sec) return;
+      e.preventDefault();
+      document.getElementById(sec).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  } else {
+    toc.remove();
+  }
 }
+$('note-nav').addEventListener('click', function (e) {
+  var item = e.target.closest ? e.target.closest('.nav-item') : null;
+  if (!item) return;
+  state.note = item.dataset.slug;
+  location.hash = 'knowledge/' + encodeURIComponent(state.note);
+  renderKnowledge();
+});
 
 /* ---- library tab ---- */
 var topics = [];
@@ -400,7 +475,7 @@ function renderLibrary() {
 /* ---- tabs & events ---- */
 function setTab(tab) {
   state.tab = tab;
-  location.hash = tab;
+  location.hash = tab === 'knowledge' && state.note ? 'knowledge/' + encodeURIComponent(state.note) : tab;
   $('tab-knowledge').classList.toggle('on', tab === 'knowledge');
   $('tab-library').classList.toggle('on', tab === 'library');
   $('knowledge').classList.toggle('hidden', tab !== 'knowledge');
