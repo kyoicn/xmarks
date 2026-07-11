@@ -12,10 +12,12 @@ interface Note {
   markdown: string;
   /** Bookmarks tagged with this topic that weren't sources of the note. */
   stale_extra: number;
+  /** Tweet date of the most recent bookmark on this topic. */
+  latest_bookmark: string;
 }
 
 /** Lenient loader for agent-written notes (markdown + optional frontmatter). */
-export function loadNotes(notesDir: string): Omit<Note, 'stale_extra'>[] {
+export function loadNotes(notesDir: string): Omit<Note, 'stale_extra' | 'latest_bookmark'>[] {
   if (!fs.existsSync(notesDir)) return [];
   return fs
     .readdirSync(notesDir)
@@ -63,12 +65,17 @@ export function loadNotes(notesDir: string): Omit<Note, 'stale_extra'>[] {
 /** Render the store + notes into a self-contained knowledge dashboard. */
 export function renderDashboard(store: Store, account: AccountPaths): string {
   const bookmarks = getAll(store);
-  const notes: Note[] = loadNotes(account.notes).map((n) => ({
-    ...n,
-    stale_extra: bookmarks.filter(
-      (b) => b.topics.includes(n.topic) && !n.source_ids.includes(b.id),
-    ).length,
-  }));
+  const notes: Note[] = loadNotes(account.notes).map((n) => {
+    const related = bookmarks.filter(
+      (b) => b.topics.includes(n.topic) || n.source_ids.includes(b.id),
+    );
+    const dates = related.map((b) => b.created_at || b.captured_at).filter(Boolean).sort();
+    return {
+      ...n,
+      stale_extra: related.filter((b) => !n.source_ids.includes(b.id)).length,
+      latest_bookmark: dates.length > 0 ? dates[dates.length - 1].slice(0, 10) : '',
+    };
+  });
 
   const captured = bookmarks.map((b) => b.captured_at).filter(Boolean).sort();
   const meta = {
@@ -344,7 +351,8 @@ function renderKnowledge() {
     var sources = n.source_ids.filter(function (id) { return byId[id]; }).length;
     return '<button class="nav-item' + (n.slug === state.note ? ' on' : '') + '" data-slug="' + esc(n.slug) + '">' +
       '<div class="nt">' + esc(n.topic) + '</div>' +
-      '<div class="nm">' + esc(n.updated) + ' · ' + sources + ' source' + (sources === 1 ? '' : 's') + '</div>' +
+      '<div class="nm">note ' + esc(n.updated) + ' · ' + sources + ' source' + (sources === 1 ? '' : 's') + '</div>' +
+      (n.latest_bookmark ? '<div class="nm">latest bookmark ' + esc(n.latest_bookmark) + '</div>' : '') +
       (n.stale_extra > 0 ? '<span class="nb">⚠ ' + n.stale_extra + ' new</span>' : '') +
       '</button>';
   }).join('');
@@ -353,7 +361,8 @@ function renderKnowledge() {
   var sources = n.source_ids.map(function (id) { return byId[id]; }).filter(Boolean);
   view.innerHTML = '<article class="note">' +
     '<div class="note-head"><h2>' + esc(n.topic) + '</h2>' +
-    '<span class="when">updated ' + esc(n.updated) + '</span>' +
+    '<span class="when">note updated ' + esc(n.updated) +
+    (n.latest_bookmark ? ' · latest bookmark ' + esc(n.latest_bookmark) : '') + '</span>' +
     (n.stale_extra > 0 ? '<span class="badge">⚠ ' + n.stale_extra + ' newer bookmark' + (n.stale_extra === 1 ? '' : 's') + ' not yet absorbed</span>' : '') +
     '</div>' +
     '<div class="toc"></div>' +
