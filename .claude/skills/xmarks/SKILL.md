@@ -51,6 +51,14 @@ The user speaks naturally — map intent, never ask them to name a mode:
    everything — tell the user what's there in one sentence and either pick
    the most valuable subset (by engagement, depth of content, recency) or ask
    which slice to go deep on.
+
+   **"Analyze everything / all my bookmarks"** is not a license to shallow-
+   read: it means iterate. Cluster the corpus into topics (triage first if
+   untagged), then run a real Absorb per cluster — one note each — working
+   through clusters over multiple rounds (subagents may handle separate
+   clusters in parallel). Report progress per cluster; if the corpus is
+   large, confirm the cluster plan with the user before grinding through it.
+   Skip clusters with no substance (bare links, misc) with a one-line note.
 2. **Gather.** Ensure the scoped bookmarks have `content` (run `enrich` on
    the missing ones). Then actually read: tweet text, `content.article_body`,
    `content.thread`, `content.quoted_text`. Follow the `links[]` that matter

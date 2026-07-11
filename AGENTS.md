@@ -26,6 +26,9 @@ discussions. Never deliver "you have N bookmarks in category X" as the result.
 
 1. **Scope** what to read: a topic (`topics[]` filter), the new delta, or a
    timeframe. Over ~25 bookmarks → pick the most valuable subset or ask.
+   "Analyze everything" = iterate cluster by cluster (one real absorb + one
+   note per topic, across multiple rounds — never one shallow pass); confirm
+   the cluster plan first on large corpora.
 2. **Gather**: read tweet text + `content.*`; follow important `links[]`;
    view information-carrying images if you are multimodal (photo URLs are
    public). Videos have no transcripts yet — note it when one is central.
