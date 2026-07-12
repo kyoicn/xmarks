@@ -10,9 +10,9 @@ that "later": read the material, synthesize the knowledge, keep it loaded for
 ongoing discussion. **Counting bookmarks per category is never the
 deliverable.**
 
-Run commands as `node dist/cli.js <cmd>` from the repo (or `xmarks <cmd>` if
-linked). `xmarks home` prints where data lives. Multi-account: commands run
-across all accounts unless `--account <handle>` is given.
+Run commands as `xmarks <cmd>`. `xmarks home` prints where data lives.
+Multi-account: commands run across all accounts unless `--account <handle>`
+is given.
 
 ## Data model
 

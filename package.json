@@ -1,6 +1,6 @@
 {
   "name": "xmarks",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Capture, organize, and summarize your X (Twitter) bookmarks — no paid API required.",
   "type": "module",
   "license": "MIT",
