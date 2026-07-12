@@ -16,12 +16,14 @@ import { formatBookmark } from './output/term';
 import { log } from './util/log';
 import type { Bookmark } from './types';
 
+declare const PKG_VERSION: string;
+
 const program = new Command();
 
 program
   .name('xmarks')
   .description('Capture, organize, and summarize your X (Twitter) bookmarks — no paid API.')
-  .version('0.1.0');
+  .version(PKG_VERSION);
 
 const intArg = (v: string): number => {
   const n = parseInt(v, 10);
