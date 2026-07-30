@@ -80,6 +80,18 @@ The user speaks naturally — map intent, never ask them to name a mode:
    same topic — merge, don't duplicate, and keep its open-questions list
    current. The note is what future sessions load, so write it to be read
    cold.
+
+   **Newer material is always higher.** The reader re-reads a note after every
+   update, so never make them scroll past what they've already read to find
+   what's new:
+   - Lead the note with a `## What's new` section. On each update **prepend** a
+     dated bullet block (`### YYYY-MM-DD` newest at the very top) summarizing
+     what this absorb added or changed, in 1–3 lines with inline source links.
+     Keep the last few dates; fold older ones away once absorbed into the body.
+   - Below it keep the durable `## Synthesis` — the read-cold knowledge. Where
+     ordering is chronological or list-like (developments, releases, entries),
+     put newer items above older ones there too.
+   - Bump the frontmatter `updated` date on every change.
 5. **Bookkeep.** `mark <ids…> --topic "<topic>"` for anything not yet
    analyzed, and rebuild `dashboard`. Silent hygiene — one line at most.
 

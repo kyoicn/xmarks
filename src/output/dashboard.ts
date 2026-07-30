@@ -76,6 +76,8 @@ export function renderDashboard(store: Store, account: AccountPaths): string {
       latest_bookmark: dates.length > 0 ? dates[dates.length - 1].slice(0, 10) : '',
     };
   });
+  // Most-recently-updated notes first, so freshly-absorbed topics rise to the top.
+  notes.sort((a, b) => (b.updated + b.latest_bookmark).localeCompare(a.updated + a.latest_bookmark));
 
   const captured = bookmarks.map((b) => b.captured_at).filter(Boolean).sort();
   const meta = {
@@ -358,7 +360,8 @@ function renderKnowledge() {
   }).join('');
 
   var n = noteBySlug(state.note);
-  var sources = n.source_ids.map(function (id) { return byId[id]; }).filter(Boolean);
+  var sources = n.source_ids.map(function (id) { return byId[id]; }).filter(Boolean)
+    .sort(function (a, b) { return (b.created_at || b.captured_at || '').localeCompare(a.created_at || a.captured_at || ''); });
   view.innerHTML = '<article class="note">' +
     '<div class="note-head"><h2>' + esc(n.topic) + '</h2>' +
     '<span class="when">note updated ' + esc(n.updated) +
